@@ -1,0 +1,976 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Smart Andon System - Bảng giám sát thời gian thực cho dây chuyền sản xuất công nghiệp" />
+  <title>Smart Andon System - Industrial Monitoring Dashboard</title>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+
+  <!-- Paho MQTT over WebSocket -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/paho-mqtt/1.1.0/paho-mqtt.min.js"></script>
+
+  <style>
+    /* ===================================================================
+       DESIGN SYSTEM - CSS Custom Properties
+       =================================================================== */
+    :root {
+      /* Palette trạng thái */
+      --clr-normal:      #10b981;
+      --clr-normal-glow: rgba(16, 185, 129, 0.35);
+      --clr-warning:     #f59e0b;
+      --clr-warning-glow:rgba(245, 158, 11, 0.35);
+      --clr-emergency:   #ef4444;
+      --clr-emergency-glow: rgba(239, 68, 68, 0.40);
+      --clr-ack:         #06b6d4;
+      --clr-ack-glow:    rgba(6, 182, 212, 0.35);
+      --clr-offline:     #6b7280;
+
+      /* Nền & text */
+      --bg-primary:   #0a0e1a;
+      --bg-secondary: #111827;
+      --bg-card:      #1a2035;
+      --bg-card-hover:#1f2a45;
+      --text-primary: #f1f5f9;
+      --text-secondary:#94a3b8;
+      --text-muted:   #64748b;
+      --border-color: rgba(148, 163, 184, 0.1);
+
+      /* Misc */
+      --radius: 16px;
+      --radius-sm: 10px;
+      --shadow: 0 8px 32px rgba(0,0,0,0.3);
+      --transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    /* ===================================================================
+       RESET & BASE
+       =================================================================== */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* Background pattern */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background:
+        radial-gradient(ellipse at 20% 50%, rgba(16,185,129,0.05) 0%, transparent 50%),
+        radial-gradient(ellipse at 80% 20%, rgba(59,130,246,0.05) 0%, transparent 50%),
+        radial-gradient(ellipse at 50% 80%, rgba(139,92,246,0.04) 0%, transparent 50%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ===================================================================
+       LAYOUT
+       =================================================================== */
+    .app-container {
+      position: relative;
+      z-index: 1;
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 24px 20px 40px;
+    }
+
+    /* ===================================================================
+       HEADER
+       =================================================================== */
+    .header {
+      text-align: center;
+      margin-bottom: 32px;
+    }
+
+    .header__badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(16,185,129,0.1);
+      border: 1px solid rgba(16,185,129,0.2);
+      padding: 6px 16px;
+      border-radius: 50px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: var(--clr-normal);
+      margin-bottom: 16px;
+    }
+
+    .header__badge .dot {
+      width: 8px; height: 8px;
+      background: var(--clr-normal);
+      border-radius: 50%;
+      animation: pulse-dot 2s infinite;
+    }
+
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.5; transform: scale(0.8); }
+    }
+
+    .header h1 {
+      font-size: clamp(1.8rem, 4vw, 2.6rem);
+      font-weight: 800;
+      background: linear-gradient(135deg, #f1f5f9, #94a3b8);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      line-height: 1.2;
+    }
+
+    .header__sub {
+      font-size: 0.95rem;
+      color: var(--text-secondary);
+      margin-top: 8px;
+    }
+
+    /* ===================================================================
+       MQTT CONNECTION STATUS BAR
+       =================================================================== */
+    .conn-bar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 10px 20px;
+      border-radius: var(--radius-sm);
+      font-size: 0.82rem;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+      margin-bottom: 28px;
+      transition: var(--transition);
+    }
+    .conn-bar.connected    { background: rgba(16,185,129,0.12); color: var(--clr-normal); border: 1px solid rgba(16,185,129,0.25); }
+    .conn-bar.disconnected { background: rgba(239,68,68,0.12);  color: var(--clr-emergency); border: 1px solid rgba(239,68,68,0.25); }
+    .conn-bar.connecting   { background: rgba(245,158,11,0.12); color: var(--clr-warning); border: 1px solid rgba(245,158,11,0.25); }
+
+    .conn-bar .dot {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      background: currentColor;
+      flex-shrink: 0;
+    }
+    .conn-bar.connected .dot { animation: pulse-dot 2s infinite; }
+
+    /* ===================================================================
+       MAIN GRID LAYOUT
+       =================================================================== */
+    .dashboard-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+    }
+
+    @media (max-width: 768px) {
+      .dashboard-grid { grid-template-columns: 1fr; }
+    }
+
+    /* ===================================================================
+       CARD BASE
+       =================================================================== */
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius);
+      padding: 28px;
+      box-shadow: var(--shadow);
+      transition: var(--transition);
+    }
+
+    .card:hover {
+      border-color: rgba(148,163,184,0.2);
+      transform: translateY(-2px);
+    }
+
+    .card__title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: var(--text-muted);
+      margin-bottom: 20px;
+    }
+
+    .card__title::before {
+      content: '';
+      width: 4px; height: 18px;
+      border-radius: 4px;
+      background: var(--clr-normal);
+    }
+
+    /* ===================================================================
+       STATION STATUS CARD (Thẻ trạng thái chính)
+       =================================================================== */
+    .station-card {
+      grid-column: 1 / -1;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .station-card::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: var(--radius);
+      opacity: 0;
+      transition: opacity 0.5s ease;
+      pointer-events: none;
+    }
+
+    /* Glow effect theo trạng thái */
+    .station-card[data-status="NORMAL"]::before {
+      background: radial-gradient(ellipse at 50% 0%, var(--clr-normal-glow), transparent 70%);
+      opacity: 1;
+    }
+    .station-card[data-status="WARNING"]::before {
+      background: radial-gradient(ellipse at 50% 0%, var(--clr-warning-glow), transparent 70%);
+      opacity: 1;
+    }
+    .station-card[data-status="EMERGENCY"]::before {
+      background: radial-gradient(ellipse at 50% 0%, var(--clr-emergency-glow), transparent 70%);
+      opacity: 1;
+    }
+    .station-card[data-status="ACKNOWLEDGED"]::before {
+      background: radial-gradient(ellipse at 50% 0%, var(--clr-ack-glow), transparent 70%);
+      opacity: 1;
+    }
+
+    .station-inner {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      gap: 28px;
+      flex-wrap: wrap;
+    }
+
+    /* Vòng tròn trạng thái lớn */
+    .status-ring {
+      width: 110px; height: 110px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      position: relative;
+      transition: var(--transition);
+    }
+
+    .status-ring::before {
+      content: '';
+      position: absolute;
+      inset: -4px;
+      border-radius: 50%;
+      border: 3px solid currentColor;
+      opacity: 0.3;
+    }
+
+    .status-ring__inner {
+      width: 80px; height: 80px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 2rem;
+      background: rgba(0,0,0,0.3);
+      border: 2px solid currentColor;
+      transition: var(--transition);
+    }
+
+    /* Màu sắc status ring */
+    .status-ring.normal       { color: var(--clr-normal); }
+    .status-ring.warning      { color: var(--clr-warning); animation: ring-pulse-slow 2s infinite; }
+    .status-ring.emergency    { color: var(--clr-emergency); animation: ring-pulse-fast 0.6s infinite; }
+    .status-ring.acknowledged { color: var(--clr-ack); }
+    .status-ring.offline      { color: var(--clr-offline); }
+
+    @keyframes ring-pulse-slow {
+      0%, 100% { filter: brightness(1); }
+      50% { filter: brightness(1.3); }
+    }
+
+    @keyframes ring-pulse-fast {
+      0%, 100% { filter: brightness(1); transform: scale(1); }
+      50% { filter: brightness(1.5); transform: scale(1.05); }
+    }
+
+    .station-info {
+      flex: 1;
+      min-width: 200px;
+    }
+
+    .station-info__id {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    .station-info__status {
+      font-size: 1.8rem;
+      font-weight: 800;
+      line-height: 1.2;
+      transition: color 0.3s;
+    }
+
+    .station-info__issue {
+      font-size: 0.9rem;
+      color: var(--text-secondary);
+      margin-top: 6px;
+    }
+
+    .station-info__time {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-top: 10px;
+    }
+
+    /* ===================================================================
+       CONTROL BUTTONS CARD
+       =================================================================== */
+    .control-card {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 16px 24px;
+      border: none;
+      border-radius: var(--radius-sm);
+      font-family: 'Inter', sans-serif;
+      font-size: 0.9rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: var(--transition);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .btn::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(255,255,255,0.1) 0%, transparent 50%);
+      pointer-events: none;
+    }
+
+    .btn:active { transform: scale(0.97); }
+
+    /* Nút ACK */
+    .btn--ack {
+      background: linear-gradient(135deg, #0ea5e9, #0284c7);
+      color: #fff;
+      box-shadow: 0 4px 20px rgba(14,165,233,0.3);
+    }
+    .btn--ack:hover {
+      box-shadow: 0 6px 28px rgba(14,165,233,0.5);
+      transform: translateY(-2px);
+    }
+
+    /* Nút RESET */
+    .btn--reset {
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: #fff;
+      box-shadow: 0 4px 20px rgba(16,185,129,0.3);
+    }
+    .btn--reset:hover {
+      box-shadow: 0 6px 28px rgba(16,185,129,0.5);
+      transform: translateY(-2px);
+    }
+
+    .btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+      transform: none !important;
+      box-shadow: none !important;
+    }
+
+    .btn__icon { font-size: 1.2rem; }
+
+    /* ===================================================================
+       EVENT LOG CARD
+       =================================================================== */
+    .log-card {
+      grid-column: 1 / -1;
+    }
+
+    .log-list {
+      list-style: none;
+      max-height: 300px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .log-list::-webkit-scrollbar { width: 6px; }
+    .log-list::-webkit-scrollbar-track { background: transparent; }
+    .log-list::-webkit-scrollbar-thumb { background: var(--text-muted); border-radius: 4px; }
+
+    .log-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 10px 14px;
+      background: rgba(255,255,255,0.02);
+      border-radius: 8px;
+      border-left: 3px solid var(--text-muted);
+      font-size: 0.82rem;
+      animation: log-slide-in 0.3s ease;
+    }
+
+    @keyframes log-slide-in {
+      from { opacity: 0; transform: translateX(-10px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+
+    .log-item.normal       { border-left-color: var(--clr-normal); }
+    .log-item.warning      { border-left-color: var(--clr-warning); }
+    .log-item.emergency    { border-left-color: var(--clr-emergency); }
+    .log-item.acknowledged { border-left-color: var(--clr-ack); }
+    .log-item.cmd          { border-left-color: #8b5cf6; }
+
+    .log-time {
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--text-muted);
+      white-space: nowrap;
+      font-size: 0.75rem;
+      min-width: 68px;
+    }
+
+    .log-msg {
+      color: var(--text-secondary);
+      line-height: 1.4;
+    }
+
+    .log-empty {
+      text-align: center;
+      padding: 32px;
+      color: var(--text-muted);
+      font-style: italic;
+    }
+
+    /* ===================================================================
+       KPI METRICS CARD
+       =================================================================== */
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+
+    @media (max-width: 480px) {
+      .metrics-grid { grid-template-columns: 1fr; }
+    }
+
+    .metric {
+      text-align: center;
+      padding: 20px 12px;
+      background: rgba(255,255,255,0.03);
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-color);
+      transition: var(--transition);
+    }
+
+    .metric:hover {
+      background: rgba(255,255,255,0.06);
+      border-color: rgba(148,163,184,0.2);
+    }
+
+    .metric__label {
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1.5px;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+
+    .metric__value {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 1.6rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .metric__unit {
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    /* ===================================================================
+       FOOTER
+       =================================================================== */
+    .footer {
+      text-align: center;
+      margin-top: 40px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border-color);
+      font-size: 0.75rem;
+      color: var(--text-muted);
+    }
+
+    /* ===================================================================
+       EMERGENCY SCREEN FLASH (Hiệu ứng nền nhấp nháy khi khẩn cấp)
+       =================================================================== */
+    @keyframes emergency-flash {
+      0%, 100% { background-color: var(--bg-primary); }
+      50%      { background-color: rgba(239,68,68,0.06); }
+    }
+
+    body.emergency-mode {
+      animation: emergency-flash 1s infinite;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="app-container">
+
+    <!-- ===== HEADER ===== -->
+    <header class="header">
+      <div class="header__badge">
+        <span class="dot"></span>
+        Smart Andon System
+      </div>
+      <h1>Industrial Monitoring Dashboard</h1>
+      <p class="header__sub">Dây chuyền Line 1 — Giám sát thời gian thực</p>
+    </header>
+
+    <!-- ===== MQTT CONNECTION BAR ===== -->
+    <div id="conn-bar" class="conn-bar connecting">
+      <span class="dot"></span>
+      <span id="conn-text">Đang kết nối MQTT Broker...</span>
+    </div>
+
+    <!-- ===== DASHBOARD GRID ===== -->
+    <div class="dashboard-grid">
+
+      <!-- STATION STATUS CARD -->
+      <div id="station-card" class="card station-card" data-status="OFFLINE">
+        <div class="card__title">Trạng thái trạm</div>
+        <div class="station-inner">
+          <div id="status-ring" class="status-ring offline">
+            <div class="status-ring__inner">
+              <span id="status-icon">⏳</span>
+            </div>
+          </div>
+          <div class="station-info">
+            <div class="station-info__id">TRẠM ST01 — LINE 1</div>
+            <div id="status-text" class="station-info__status" style="color: var(--clr-offline);">
+              Chờ kết nối...
+            </div>
+            <div id="issue-text" class="station-info__issue">—</div>
+            <div id="update-time" class="station-info__time">Cập nhật lần cuối: —</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- CONTROL BUTTONS CARD -->
+      <div class="card control-card">
+        <div class="card__title">Điều khiển từ xa</div>
+        <button id="btn-ack" class="btn btn--ack" onclick="sendCommand('ACKNOWLEDGE')" disabled>
+          <span class="btn__icon">🔔</span>
+          Tiếp nhận sự cố (ACK)
+        </button>
+        <button id="btn-reset" class="btn btn--reset" onclick="sendCommand('RESET')" disabled>
+          <span class="btn__icon">🔄</span>
+          Hoàn tất bảo trì (RESET)
+        </button>
+      </div>
+
+      <!-- KPI METRICS CARD -->
+      <div class="card">
+        <div class="card__title">Chỉ số hiệu suất (KPIs)</div>
+        <div class="metrics-grid">
+          <div class="metric">
+            <div class="metric__label">Tổng sự cố</div>
+            <div id="kpi-total" class="metric__value">0</div>
+            <div class="metric__unit">incidents</div>
+          </div>
+          <div class="metric">
+            <div class="metric__label">MTTA TB</div>
+            <div id="kpi-mtta" class="metric__value">—</div>
+            <div class="metric__unit">phản hồi</div>
+          </div>
+          <div class="metric">
+            <div class="metric__label">Downtime TB</div>
+            <div id="kpi-downtime" class="metric__value">—</div>
+            <div class="metric__unit">ngừng máy</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- EVENT LOG CARD -->
+      <div class="card log-card">
+        <div class="card__title">Nhật ký sự kiện</div>
+        <ul id="event-log" class="log-list">
+          <li class="log-empty">Chưa có sự kiện nào. Đang chờ dữ liệu từ trạm...</li>
+        </ul>
+      </div>
+
+    </div>
+
+    <!-- ===== FOOTER ===== -->
+    <footer class="footer">
+      Smart Andon System v2.0 — MQTT over WebSocket — HiveMQ Public Broker
+    </footer>
+
+  </div>
+
+  <!-- ===================================================================
+       JAVASCRIPT - MQTT CLIENT & DASHBOARD LOGIC
+       =================================================================== -->
+  <script>
+    // =================================================================
+    //  CẤU HÌNH
+    // =================================================================
+    const MQTT_HOST    = 'broker.hivemq.com';
+    const MQTT_PORT    = 8884;           // WebSocket Secure port
+    const MQTT_PATH    = '/mqtt';
+    const MQTT_USE_SSL = true;
+
+    const TOPIC_STATUS  = 'andon/factory/line1/station1/status';
+    const TOPIC_COMMAND = 'andon/factory/line1/station1/command';
+
+    // =================================================================
+    //  DOM ELEMENTS
+    // =================================================================
+    const $connBar    = document.getElementById('conn-bar');
+    const $connText   = document.getElementById('conn-text');
+    const $stationCard= document.getElementById('station-card');
+    const $statusRing = document.getElementById('status-ring');
+    const $statusIcon = document.getElementById('status-icon');
+    const $statusText = document.getElementById('status-text');
+    const $issueText  = document.getElementById('issue-text');
+    const $updateTime = document.getElementById('update-time');
+    const $btnAck     = document.getElementById('btn-ack');
+    const $btnReset   = document.getElementById('btn-reset');
+    const $eventLog   = document.getElementById('event-log');
+    const $kpiTotal   = document.getElementById('kpi-total');
+    const $kpiMtta    = document.getElementById('kpi-mtta');
+    const $kpiDowntime= document.getElementById('kpi-downtime');
+
+    // =================================================================
+    //  TRẠNG THÁI ỨNG DỤNG
+    // =================================================================
+    let currentStatus = 'OFFLINE';
+    let logEntries = [];
+    const MAX_LOG_ENTRIES = 50;
+
+    // KPI tracking (tính toán phía client)
+    let incidentTracker = {
+      activeIncident: null,
+      completedIncidents: [],
+    };
+
+    // =================================================================
+    //  BẢNG CẤU HÌNH TRẠNG THÁI HIỂN THỊ
+    // =================================================================
+    const STATUS_CONFIG = {
+      NORMAL: {
+        icon:  '✅',
+        text:  'HOẠT ĐỘNG BÌNH THƯỜNG',
+        issue: 'Không có sự cố',
+        color: 'var(--clr-normal)',
+        ring:  'normal',
+      },
+      WARNING: {
+        icon:  '⚠️',
+        text:  'CẢNH BÁO',
+        issue: 'Thiếu nguyên liệu (Material Low)',
+        color: 'var(--clr-warning)',
+        ring:  'warning',
+      },
+      EMERGENCY: {
+        icon:  '🚨',
+        text:  'KHẨN CẤP — LỖI MÁY',
+        issue: 'Máy hỏng (Machine Failure)',
+        color: 'var(--clr-emergency)',
+        ring:  'emergency',
+      },
+      ACKNOWLEDGED: {
+        icon:  '🔧',
+        text:  'ĐANG BẢO TRÌ',
+        issue: 'Kỹ thuật viên đã tiếp nhận',
+        color: 'var(--clr-ack)',
+        ring:  'acknowledged',
+      },
+    };
+
+    const ISSUE_LABELS = {
+      'NONE':         'Không có sự cố',
+      'MATERIAL_LOW': 'Thiếu nguyên liệu',
+      'MACHINE_FAIL': 'Lỗi máy',
+      'IN_REPAIR':    'Đang sửa chữa',
+    };
+
+    // =================================================================
+    //  MQTT CLIENT INITIALIZATION
+    // =================================================================
+    const clientId = 'WebAndon_' + Math.random().toString(36).substring(2, 10);
+    const mqttClient = new Paho.Client(MQTT_HOST, MQTT_PORT, MQTT_PATH, clientId);
+
+    // Cấu hình callback
+    mqttClient.onConnectionLost = onConnectionLost;
+    mqttClient.onMessageArrived = onMessageArrived;
+
+    // Kết nối
+    function connectMQTT() {
+      setConnectionStatus('connecting', 'Đang kết nối MQTT Broker...');
+
+      mqttClient.connect({
+        useSSL: MQTT_USE_SSL,
+        timeout: 10,
+        onSuccess: onConnectSuccess,
+        onFailure: onConnectFailure,
+        reconnect: true,
+        keepAliveInterval: 30,
+      });
+    }
+
+    function onConnectSuccess() {
+      setConnectionStatus('connected', `Đã kết nối — ${MQTT_HOST}:${MQTT_PORT}`);
+      addLogEntry('cmd', '🔗 Kết nối MQTT broker thành công');
+
+      // Subscribe topic trạng thái
+      mqttClient.subscribe(TOPIC_STATUS, { qos: 0 });
+      addLogEntry('cmd', `📡 Đã subscribe: ${TOPIC_STATUS}`);
+    }
+
+    function onConnectFailure(err) {
+      setConnectionStatus('disconnected', `Kết nối thất bại: ${err.errorMessage}`);
+      addLogEntry('emergency', `❌ Lỗi kết nối: ${err.errorMessage}`);
+
+      // Thử kết nối lại sau 5 giây
+      setTimeout(connectMQTT, 5000);
+    }
+
+    function onConnectionLost(resp) {
+      setConnectionStatus('disconnected', `Mất kết nối: ${resp.errorMessage || 'Unknown'}`);
+      addLogEntry('emergency', `⚠️ Mất kết nối MQTT`);
+    }
+
+    // =================================================================
+    //  XỬ LÝ MESSAGE MQTT NHẬN VỀ
+    // =================================================================
+    function onMessageArrived(message) {
+      try {
+        const payload = JSON.parse(message.payloadString);
+        const { station_id, status, issue_type, timestamp } = payload;
+
+        if (station_id !== 'ST01') return; // Chỉ xử lý trạm ST01
+
+        // Cập nhật trạng thái hiển thị
+        updateStationStatus(status, issue_type);
+
+        // Theo dõi KPI
+        trackIncident(status);
+
+        // Ghi nhật ký
+        const issueLabel = ISSUE_LABELS[issue_type] || issue_type;
+        addLogEntry(
+          status.toLowerCase(),
+          `Trạm ${station_id}: ${status} — ${issueLabel}`
+        );
+
+      } catch (e) {
+        console.error('Lỗi parse MQTT message:', e);
+        addLogEntry('emergency', `❌ Lỗi parse dữ liệu: ${e.message}`);
+      }
+    }
+
+    // =================================================================
+    //  CẬP NHẬT GIAO DIỆN TRẠNG THÁI
+    // =================================================================
+    function updateStationStatus(status, issueType) {
+      const config = STATUS_CONFIG[status];
+      if (!config) return;
+
+      const oldStatus = currentStatus;
+      currentStatus = status;
+
+      // Cập nhật data attribute cho card (cho CSS glow)
+      $stationCard.dataset.status = status;
+
+      // Cập nhật status ring
+      $statusRing.className = 'status-ring ' + config.ring;
+      $statusIcon.textContent = config.icon;
+
+      // Cập nhật text
+      $statusText.textContent = config.text;
+      $statusText.style.color = config.color;
+      $issueText.textContent = ISSUE_LABELS[issueType] || issueType;
+
+      // Cập nhật thời gian
+      const now = new Date();
+      $updateTime.textContent = `Cập nhật lần cuối: ${now.toLocaleTimeString('vi-VN')}`;
+
+      // Cập nhật trạng thái nút bấm
+      updateButtonStates(status);
+
+      // Hiệu ứng nền nhấp nháy khi EMERGENCY
+      document.body.classList.toggle('emergency-mode', status === 'EMERGENCY');
+    }
+
+    function updateButtonStates(status) {
+      // Nút ACK: chỉ bật khi WARNING hoặc EMERGENCY
+      $btnAck.disabled = !(status === 'WARNING' || status === 'EMERGENCY');
+
+      // Nút RESET: chỉ bật khi không phải NORMAL
+      $btnReset.disabled = (status === 'NORMAL');
+    }
+
+    // =================================================================
+    //  GỬI LỆNH ĐIỀU KHIỂN
+    // =================================================================
+    function sendCommand(command) {
+      if (!mqttClient.isConnected()) {
+        addLogEntry('emergency', '❌ Chưa kết nối MQTT, không thể gửi lệnh');
+        return;
+      }
+
+      const payload = JSON.stringify({
+        command: command,
+        station_id: 'ST01',
+      });
+
+      const message = new Paho.Message(payload);
+      message.destinationName = TOPIC_COMMAND;
+      message.qos = 0;
+
+      try {
+        mqttClient.send(message);
+        const label = command === 'ACKNOWLEDGE' ? 'TIẾP NHẬN SỰ CỐ' : 'HOÀN TẤT BẢO TRÌ';
+        addLogEntry('cmd', `📤 Đã gửi lệnh: ${label}`);
+      } catch (e) {
+        addLogEntry('emergency', `❌ Lỗi gửi lệnh: ${e.message}`);
+      }
+    }
+
+    // =================================================================
+    //  THEO DÕI KPI (MTTA, Downtime)
+    // =================================================================
+    function trackIncident(status) {
+      const now = Date.now();
+
+      // Bắt đầu sự cố mới
+      if ((status === 'WARNING' || status === 'EMERGENCY') &&
+          incidentTracker.activeIncident === null) {
+        incidentTracker.activeIncident = {
+          tStart: now,
+          tAck: null,
+          tResolve: null,
+        };
+      }
+
+      // Tiếp nhận (ACK)
+      if (status === 'ACKNOWLEDGED' && incidentTracker.activeIncident) {
+        incidentTracker.activeIncident.tAck = now;
+      }
+
+      // Hoàn tất (NORMAL)
+      if (status === 'NORMAL' && incidentTracker.activeIncident) {
+        const incident = incidentTracker.activeIncident;
+        incident.tResolve = now;
+        incidentTracker.completedIncidents.push(incident);
+        incidentTracker.activeIncident = null;
+        updateKPIs();
+      }
+    }
+
+    function updateKPIs() {
+      const completed = incidentTracker.completedIncidents;
+      const total = completed.length;
+
+      $kpiTotal.textContent = total;
+
+      if (total === 0) return;
+
+      // MTTA trung bình
+      const ackIncidents = completed.filter(i => i.tAck !== null);
+      if (ackIncidents.length > 0) {
+        const avgMtta = ackIncidents.reduce((sum, i) => sum + (i.tAck - i.tStart), 0) / ackIncidents.length;
+        $kpiMtta.textContent = formatDuration(avgMtta);
+      }
+
+      // Downtime trung bình
+      const avgDowntime = completed.reduce((sum, i) => sum + (i.tResolve - i.tStart), 0) / total;
+      $kpiDowntime.textContent = formatDuration(avgDowntime);
+    }
+
+    function formatDuration(ms) {
+      const seconds = Math.round(ms / 1000);
+      if (seconds < 60) return `${seconds}s`;
+      const minutes = Math.floor(seconds / 60);
+      const secs = seconds % 60;
+      return `${minutes}m ${secs}s`;
+    }
+
+    // =================================================================
+    //  NHẬT KÝ SỰ KIỆN
+    // =================================================================
+    function addLogEntry(type, message) {
+      // Xóa placeholder
+      const emptyEl = $eventLog.querySelector('.log-empty');
+      if (emptyEl) emptyEl.remove();
+
+      // Tạo entry mới
+      const li = document.createElement('li');
+      li.className = `log-item ${type}`;
+
+      const time = new Date().toLocaleTimeString('vi-VN');
+      li.innerHTML = `
+        <span class="log-time">${time}</span>
+        <span class="log-msg">${message}</span>
+      `;
+
+      // Thêm vào đầu danh sách
+      $eventLog.insertBefore(li, $eventLog.firstChild);
+
+      // Giới hạn số lượng log
+      while ($eventLog.children.length > MAX_LOG_ENTRIES) {
+        $eventLog.removeChild($eventLog.lastChild);
+      }
+    }
+
+    // =================================================================
+    //  TRẠNG THÁI KẾT NỐI
+    // =================================================================
+    function setConnectionStatus(state, text) {
+      $connBar.className = `conn-bar ${state}`;
+      $connText.textContent = text;
+    }
+
+    // =================================================================
+    //  KHỞI ĐỘNG
+    // =================================================================
+    connectMQTT();
+  </script>
+</body>
+</html>
