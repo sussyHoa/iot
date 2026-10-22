@@ -7,8 +7,9 @@
  *  Kiến trúc: Máy trạng thái hữu hạn (FSM) 4 trạng thái
  *    NORMAL      -> LED Xanh sáng, còi tắt, LCD "ST01: RUNNING"
  *    WARNING     -> LED Vàng nhấp nháy, còi ngắt quãng nhẹ, LCD "LOW MATERIAL"
- *    EMERGENCY   -> LED Đỏ nhấp nháy dồn dập, còi hú báo động, LCD "MACHINE FAILURE"
- *    ACKNOWLEDGED-> Còi tắt, LED Vàng sáng đứng, LCD "MAINTENANCE IN PROGRESS"
+ *    EMERGENCY   -> LED Đỏ nhấp nháy dồn dập, còi hú báo động, LCD "MACHINE
+ * FAILURE" ACKNOWLEDGED-> Còi tắt, LED Vàng sáng đứng, LCD "MAINTENANCE IN
+ * PROGRESS"
  *
  *  Giao thức: MQTT qua broker.hivemq.com:1883
  *  Mô phỏng: Wokwi (VS Code + PlatformIO Extension)
@@ -16,37 +17,38 @@
  */
 
 #include <Arduino.h>
-#include <WiFi.h>
-#include <PubSubClient.h>
 #include <ArduinoJson.h>
-#include <Wire.h>
 #include <LiquidCrystal_I2C.h>
+#include <PubSubClient.h>
+#include <WiFi.h>
+#include <Wire.h>
+#include <string.h>
 
 // =============================================================================
 //  CẤU HÌNH MẠNG & MQTT
 // =============================================================================
-const char* WIFI_SSID     = "Wokwi-GUEST";   // WiFi giả lập Wokwi
-const char* WIFI_PASSWORD = "";
+const char *WIFI_SSID = "Wokwi-GUEST"; // WiFi giả lập Wokwi
+const char *WIFI_PASSWORD = "";
 
-const char* MQTT_BROKER   = "broker.hivemq.com";
-const int   MQTT_PORT     = 1883;
+const char *MQTT_BROKER = "broker.hivemq.com";
+const int MQTT_PORT = 1883;
 
 // Topic MQTT theo cấu trúc phân cấp: factory/line/station
-const char* TOPIC_STATUS  = "andon/factory/line1/station1/status";
-const char* TOPIC_COMMAND = "andon/factory/line1/station1/command";
+const char *TOPIC_STATUS = "andon/factory/line1/station1/status";
+const char *TOPIC_COMMAND = "andon/factory/line1/station1/command";
 
 // =============================================================================
 //  ĐỊNH NGHĨA CHÂN GPIO
 // =============================================================================
 // --- Nút nhấn (Active-LOW, sử dụng điện trở kéo lên nội bộ INPUT_PULLUP) ---
-const int BTN_FAIL = 14;   // Nút báo lỗi máy (Machine Fail)
-const int BTN_MAT  = 12;   // Nút báo thiếu nguyên liệu (Low Material)
-const int BTN_RES  = 27;   // Nút reset cục bộ (Local Reset)
+const int BTN_FAIL = 14; // Nút báo lỗi máy (Machine Fail)
+const int BTN_MAT = 12;  // Nút báo thiếu nguyên liệu (Low Material)
+const int BTN_RES = 27;  // Nút reset cục bộ (Local Reset)
 
 // --- LED chỉ thị ---
-const int LED_RED    = 26; // LED Đỏ     - Trạng thái EMERGENCY
+const int LED_RED = 26;    // LED Đỏ     - Trạng thái EMERGENCY
 const int LED_YELLOW = 25; // LED Vàng   - Trạng thái WARNING / ACKNOWLEDGED
-const int LED_GREEN  = 33; // LED Xanh   - Trạng thái NORMAL
+const int LED_GREEN = 33;  // LED Xanh   - Trạng thái NORMAL
 
 // --- Buzzer (Còi báo) ---
 const int BUZZER = 13;
@@ -54,56 +56,61 @@ const int BUZZER = 13;
 // =============================================================================
 //  KHAI BÁO ĐỐI TƯỢNG
 // =============================================================================
-LiquidCrystal_I2C lcd(0x27, 16, 2);  // LCD I2C, địa chỉ 0x27, 16 cột x 2 hàng
+LiquidCrystal_I2C lcd(0x27, 16, 2); // LCD I2C, địa chỉ 0x27, 16 cột x 2 hàng
 WiFiClient espClient;
-PubSubClient mqttClient(espClient);
+PubSubClient mqttClient;
+
 
 // =============================================================================
 //  MÁY TRẠNG THÁI (FSM)
 // =============================================================================
 enum AndonState {
-  NORMAL,       // Hoạt động bình thường
-  WARNING,      // Cảnh báo (thiếu nguyên liệu)
-  EMERGENCY,    // Khẩn cấp (lỗi máy)
-  ACKNOWLEDGED  // Đã tiếp nhận sự cố, đang bảo trì
+  NORMAL,      // Hoạt động bình thường
+  WARNING,     // Cảnh báo (thiếu nguyên liệu)
+  EMERGENCY,   // Khẩn cấp (lỗi máy)
+  ACKNOWLEDGED // Đã tiếp nhận sự cố, đang bảo trì
 };
 
 AndonState currentState = NORMAL;
-AndonState previousState = NORMAL; // Lưu trạng thái trước để phát hiện chuyển đổi
+AndonState previousState =
+    NORMAL; // Lưu trạng thái trước để phát hiện chuyển đổi
 
 // =============================================================================
 //  BIẾN THỜI GIAN (NON-BLOCKING)
 // =============================================================================
-unsigned long lastReconnectAttempt = 0;   // Thời điểm thử kết nối lại MQTT
+unsigned long lastReconnectAttempt = 0;        // Thời điểm thử kết nối lại MQTT
 const unsigned long RECONNECT_INTERVAL = 5000; // 5 giây giữa các lần thử
 
-unsigned long lastBlinkTime = 0;          // Thời điểm nhấp nháy LED lần cuối
-bool blinkState = false;                  // Trạng thái bật/tắt LED nhấp nháy
+unsigned long lastBlinkTime = 0; // Thời điểm nhấp nháy LED lần cuối
+bool blinkState = false;         // Trạng thái bật/tắt LED nhấp nháy
 
-unsigned long lastStatusPublish = 0;      // Thời điểm gửi status heartbeat lần cuối
+unsigned long lastStatusPublish = 0; // Thời điểm gửi status heartbeat lần cuối
 const unsigned long STATUS_INTERVAL = 10000; // Gửi heartbeat mỗi 10 giây
 
 // Chu kỳ nhấp nháy: WARNING chậm hơn EMERGENCY
-const unsigned long BLINK_WARNING   = 700; // 700ms cho WARNING (nhấp nháy nhẹ)
-const unsigned long BLINK_EMERGENCY = 200; // 200ms cho EMERGENCY (nhấp nháy dồn dập)
+const unsigned long BLINK_WARNING = 700; // 700ms cho WARNING (nhấp nháy nhẹ)
+const unsigned long BLINK_EMERGENCY =
+    200; // 200ms cho EMERGENCY (nhấp nháy dồn dập)
 
 // Debounce nút nhấn
 unsigned long lastButtonPress = 0;
-const unsigned long DEBOUNCE_DELAY = 200;  // 200ms chống nhiễu
+const unsigned long DEBOUNCE_DELAY = 200; // 200ms chống nhiễu
 
 // =============================================================================
 //  HÀM GỬI TRẠNG THÁI QUA MQTT
 //  Đóng gói JSON theo Data Contract và publish lên topic status
 // =============================================================================
-void publishStatus(const char* statusStr, const char* issueStr) {
-  if (!mqttClient.connected()) return;
+void publishStatus(const char *statusStr, const char *issueStr) {
+  if (!mqttClient.connected())
+    return;
 
   // Sử dụng StaticJsonDocument để tránh cấp phát bộ nhớ động
   StaticJsonDocument<256> doc;
-  doc["station_id"]  = "ST01";
-  doc["status"]      = statusStr;
-  doc["issue_type"]  = issueStr;
-  doc["timestamp"]   = (unsigned long)(millis() / 1000); // Giây kể từ khi khởi động
+  doc["station_id"] = "ST01";
+  doc["status"] = statusStr;
+  doc["issue_type"] = issueStr;
+  doc["timestamp"] =
+      (unsigned long)(millis() / 1000); // Giây kể từ khi khởi động
 
   char buffer[256];
   size_t len = serializeJson(doc, buffer);
@@ -124,35 +131,43 @@ void updateOutputs() {
   noTone(BUZZER);
 
   switch (currentState) {
-    case NORMAL:
-      // LED Xanh sáng ổn định, còi tắt
-      digitalWrite(LED_GREEN, HIGH);
-      lcd.clear();
-      lcd.setCursor(0, 0); lcd.print("ST01: RUNNING   ");
-      lcd.setCursor(0, 1); lcd.print("Line 1 - Normal ");
-      break;
+  case NORMAL:
+    // LED Xanh sáng ổn định, còi tắt
+    digitalWrite(LED_GREEN, HIGH);
+    lcd.clear();
+    lcd.setCursor(0, 0);
+    lcd.print("ST01: RUNNING   ");
+    lcd.setCursor(0, 1);
+    lcd.print("Line 1 - Normal ");
+    break;
 
-    case WARNING:
-      // LED Vàng nhấp nháy (xử lý trong loop), còi ngắt quãng
-      lcd.clear();
-      lcd.setCursor(0, 0); lcd.print("!! CANH BAO !!  ");
-      lcd.setCursor(0, 1); lcd.print("LOW MATERIAL    ");
-      break;
+  case WARNING:
+    // LED Vàng nhấp nháy (xử lý trong loop), còi ngắt quãng
+    lcd.clear();
+    lcd.setCursor(0, 0);
+    lcd.print("!! CANH BAO !!  ");
+    lcd.setCursor(0, 1);
+    lcd.print("LOW MATERIAL    ");
+    break;
 
-    case EMERGENCY:
-      // LED Đỏ nhấp nháy dồn dập (xử lý trong loop), còi hú liên tục
-      lcd.clear();
-      lcd.setCursor(0, 0); lcd.print("*** KHAN CAP ***");
-      lcd.setCursor(0, 1); lcd.print("MACHINE FAILURE!");
-      break;
+  case EMERGENCY:
+    // LED Đỏ nhấp nháy dồn dập (xử lý trong loop), còi hú liên tục
+    lcd.clear();
+    lcd.setCursor(0, 0);
+    lcd.print("*** KHAN CAP ***");
+    lcd.setCursor(0, 1);
+    lcd.print("MACHINE FAILURE!");
+    break;
 
-    case ACKNOWLEDGED:
-      // LED Vàng sáng đứng yên, còi TẮT ngay
-      digitalWrite(LED_YELLOW, HIGH);
-      lcd.clear();
-      lcd.setCursor(0, 0); lcd.print("DA TIEP NHAN    ");
-      lcd.setCursor(0, 1); lcd.print("DANG BAO TRI... ");
-      break;
+  case ACKNOWLEDGED:
+    // LED Vàng sáng đứng yên, còi TẮT ngay
+    digitalWrite(LED_YELLOW, HIGH);
+    lcd.clear();
+    lcd.setCursor(0, 0);
+    lcd.print("DA TIEP NHAN    ");
+    lcd.setCursor(0, 1);
+    lcd.print("DANG BAO TRI... ");
+    break;
   }
 }
 
@@ -160,8 +175,10 @@ void updateOutputs() {
 //  XỬ LÝ CHUYỂN TRẠNG THÁI
 //  Gọi khi trạng thái thay đổi: cập nhật đầu ra + gửi MQTT
 // =============================================================================
-void changeState(AndonState newState, const char* statusStr, const char* issueStr) {
-  if (newState == currentState) return; // Không làm gì nếu trạng thái không đổi
+void changeState(AndonState newState, const char *statusStr,
+                 const char *issueStr) {
+  if (newState == currentState)
+    return; // Không làm gì nếu trạng thái không đổi
 
   previousState = currentState;
   currentState = newState;
@@ -176,7 +193,7 @@ void changeState(AndonState newState, const char* statusStr, const char* issueSt
 //  CALLBACK NHẬN LỆNH MQTT TỪ WEB DASHBOARD
 //  Xử lý lệnh ACKNOWLEDGE và RESET
 // =============================================================================
-void onMqttMessage(char* topic, byte* payload, unsigned int length) {
+void onMqttMessage(char *topic, byte *payload, unsigned int length) {
   // Parse JSON payload
   StaticJsonDocument<256> doc;
   DeserializationError err = deserializeJson(doc, payload, length);
@@ -186,8 +203,8 @@ void onMqttMessage(char* topic, byte* payload, unsigned int length) {
     return;
   }
 
-  const char* cmd = doc["command"];
-  const char* stationId = doc["station_id"];
+  const char *cmd = doc["command"].as<const char *>();
+  const char *stationId = doc["station_id"].as<const char *>();
 
   // Kiểm tra đúng trạm ST01
   if (!cmd || !stationId || strcmp(stationId, "ST01") != 0) {
@@ -230,7 +247,8 @@ void setupWiFi() {
   }
 
   if (WiFi.status() == WL_CONNECTED) {
-    Serial.printf("\n[WiFi] Da ket noi! IP: %s\n", WiFi.localIP().toString().c_str());
+    Serial.printf("\n[WiFi] Da ket noi! IP: %s\n",
+                  WiFi.localIP().toString().c_str());
   } else {
     Serial.println("\n[WiFi] Khong ket noi duoc, se thu lai...");
   }
@@ -254,13 +272,25 @@ bool reconnectMQTT() {
     Serial.printf("[MQTT] Subscribed: %s\n", TOPIC_COMMAND);
 
     // Gửi trạng thái hiện tại ngay sau khi kết nối
-    const char* statusStr;
-    const char* issueStr;
+    const char *statusStr = "NORMAL";
+    const char *issueStr = "NONE";
     switch (currentState) {
-      case NORMAL:       statusStr = "NORMAL";       issueStr = "NONE";          break;
-      case WARNING:      statusStr = "WARNING";      issueStr = "MATERIAL_LOW";  break;
-      case EMERGENCY:    statusStr = "EMERGENCY";    issueStr = "MACHINE_FAIL";  break;
-      case ACKNOWLEDGED: statusStr = "ACKNOWLEDGED"; issueStr = "IN_REPAIR";     break;
+    case NORMAL:
+      statusStr = "NORMAL";
+      issueStr = "NONE";
+      break;
+    case WARNING:
+      statusStr = "WARNING";
+      issueStr = "MATERIAL_LOW";
+      break;
+    case EMERGENCY:
+      statusStr = "EMERGENCY";
+      issueStr = "MACHINE_FAIL";
+      break;
+    case ACKNOWLEDGED:
+      statusStr = "ACKNOWLEDGED";
+      issueStr = "IN_REPAIR";
+      break;
     }
     publishStatus(statusStr, issueStr);
 
@@ -278,7 +308,8 @@ void scanButtons() {
   unsigned long now = millis();
 
   // Chống nhiễu: bỏ qua nếu nhấn quá nhanh
-  if (now - lastButtonPress < DEBOUNCE_DELAY) return;
+  if (now - lastButtonPress < DEBOUNCE_DELAY)
+    return;
 
   // --- BTN_FAIL (GPIO 14): Báo lỗi máy -> EMERGENCY ---
   if (digitalRead(BTN_FAIL) == LOW && currentState != EMERGENCY) {
@@ -315,7 +346,7 @@ void handleBlinkEffects() {
   if (currentState == EMERGENCY) {
     blinkInterval = BLINK_EMERGENCY; // 200ms - nhấp nháy dồn dập
   } else if (currentState == WARNING) {
-    blinkInterval = BLINK_WARNING;   // 700ms - nhấp nháy nhẹ nhàng
+    blinkInterval = BLINK_WARNING; // 700ms - nhấp nháy nhẹ nhàng
   } else {
     return; // NORMAL và ACKNOWLEDGED không nhấp nháy
   }
@@ -353,13 +384,25 @@ void handleHeartbeat() {
   if (mqttClient.connected() && (now - lastStatusPublish >= STATUS_INTERVAL)) {
     lastStatusPublish = now;
 
-    const char* statusStr;
-    const char* issueStr;
+    const char *statusStr = "NORMAL";
+    const char *issueStr = "NONE";
     switch (currentState) {
-      case NORMAL:       statusStr = "NORMAL";       issueStr = "NONE";          break;
-      case WARNING:      statusStr = "WARNING";      issueStr = "MATERIAL_LOW";  break;
-      case EMERGENCY:    statusStr = "EMERGENCY";    issueStr = "MACHINE_FAIL";  break;
-      case ACKNOWLEDGED: statusStr = "ACKNOWLEDGED"; issueStr = "IN_REPAIR";     break;
+    case NORMAL:
+      statusStr = "NORMAL";
+      issueStr = "NONE";
+      break;
+    case WARNING:
+      statusStr = "WARNING";
+      issueStr = "MATERIAL_LOW";
+      break;
+    case EMERGENCY:
+      statusStr = "EMERGENCY";
+      issueStr = "MACHINE_FAIL";
+      break;
+    case ACKNOWLEDGED:
+      statusStr = "ACKNOWLEDGED";
+      issueStr = "IN_REPAIR";
+      break;
     }
     publishStatus(statusStr, issueStr);
   }
@@ -376,25 +419,28 @@ void setup() {
   Serial.println("========================================\n");
 
   // --- Cấu hình chân GPIO ---
-  pinMode(BTN_FAIL, INPUT_PULLUP);  // Điện trở kéo lên nội bộ
-  pinMode(BTN_MAT,  INPUT_PULLUP);
-  pinMode(BTN_RES,  INPUT_PULLUP);
+  pinMode(BTN_FAIL, INPUT_PULLUP); // Điện trở kéo lên nội bộ
+  pinMode(BTN_MAT, INPUT_PULLUP);
+  pinMode(BTN_RES, INPUT_PULLUP);
 
-  pinMode(LED_RED,    OUTPUT);
+  pinMode(LED_RED, OUTPUT);
   pinMode(LED_YELLOW, OUTPUT);
-  pinMode(LED_GREEN,  OUTPUT);
-  pinMode(BUZZER,     OUTPUT);
+  pinMode(LED_GREEN, OUTPUT);
+  pinMode(BUZZER, OUTPUT);
 
   // --- Khởi tạo LCD I2C ---
   lcd.init();
   lcd.backlight();
-  lcd.setCursor(0, 0); lcd.print("SMART ANDON v2.0");
-  lcd.setCursor(0, 1); lcd.print("Khoi dong...    ");
+  lcd.setCursor(0, 0);
+  lcd.print("SMART ANDON v2.0");
+  lcd.setCursor(0, 1);
+  lcd.print("Khoi dong...    ");
 
   // --- Kết nối WiFi ---
   setupWiFi();
 
   // --- Cấu hình MQTT ---
+  mqttClient.setClient(espClient);
   mqttClient.setServer(MQTT_BROKER, MQTT_PORT);
   mqttClient.setCallback(onMqttMessage);
   mqttClient.setBufferSize(512); // Tăng buffer cho JSON payload
