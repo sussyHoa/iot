@@ -1,0 +1,8 @@
+{
+    "clangd.arguments": [
+        "--compile-commands-dir=SmartAndon",
+        "--query-driver=C:/Users/THAI HOA/.platformio/packages/toolchain-xtensa-esp32/bin/*,**\\xtensa-esp32-elf-*,**/*xtensa-esp32-elf*",
+        "--header-insertion=never",
+        "--background-index"
+    ]
+}

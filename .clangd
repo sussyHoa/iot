@@ -1,4 +1,5 @@
 CompileFlags:
+  CompilationDatabase: SmartAndon
   Remove:
     - -mlongcalls
     - -fstrict-volatile-bitfields
@@ -18,6 +19,8 @@ Diagnostics:
   Suppress:
     - drv_unknown_argument
     - drv_unknown_argument_with_suggestion
+    - expected_fn_body
+    - redefinition_different_typedef
 
 ---
 If:
