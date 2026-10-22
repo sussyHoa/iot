@@ -11,6 +11,7 @@ CompileFlags:
     - -isystemC:/Users/THAI HOA/.platformio/packages/toolchain-xtensa-esp32/lib/gcc/xtensa-esp32-elf/8.4.0/include-fixed
     - -isystemC:/Users/THAI HOA/.platformio/packages/toolchain-xtensa-esp32/xtensa-esp32-elf/sys-include
     - -isystemC:/Users/THAI HOA/.platformio/packages/toolchain-xtensa-esp32/xtensa-esp32-elf/include
+    - -isystemC:/Users/THAI HOA/.platformio/packages/framework-arduinoespressif32/tools/sdk/esp32/include/lwip/port/esp32/include
     - -Wno-unknown-argument
 
 Diagnostics:
@@ -20,6 +21,6 @@ Diagnostics:
 
 ---
 If:
-  PathMatch: .*\.pio/.*
+  PathMatch: (.*\.pio/.*|.*\.platformio/packages/.*)
 Diagnostics:
   Suppress: ["*"]
