@@ -202,10 +202,180 @@
 
     .conn-bar.connected .dot { animation: pulse-dot 2s infinite; }
 
+    .conn-bar__right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
     .conn-bar__broker {
       font-family: 'JetBrains Mono', monospace;
       font-size: 0.75rem;
       opacity: 0.85;
+    }
+
+    .hw-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      border-radius: 50px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      font-family: 'JetBrains Mono', monospace;
+      transition: var(--transition);
+    }
+    .hw-badge.hw-online {
+      background: rgba(16, 185, 129, 0.15);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      color: var(--clr-normal);
+    }
+    .hw-badge.hw-offline {
+      background: rgba(239, 68, 68, 0.18);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: var(--clr-emergency);
+      animation: ring-pulse-fast 1s infinite;
+    }
+
+    /* Auto-Escalation Banner */
+    .escalation-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 16px 24px;
+      border-radius: var(--radius-sm);
+      background: linear-gradient(135deg, rgba(239, 68, 68, 0.25) 0%, rgba(185, 28, 28, 0.35) 100%);
+      border: 2px solid var(--clr-emergency);
+      color: #ffffff;
+      margin-bottom: 24px;
+      box-shadow: 0 0 30px rgba(239, 68, 68, 0.4);
+      animation: banner-glow 1.2s infinite alternate;
+    }
+    @keyframes banner-glow {
+      from { box-shadow: 0 0 15px rgba(239, 68, 68, 0.3); }
+      to   { box-shadow: 0 0 35px rgba(239, 68, 68, 0.6); }
+    }
+    .escalation-banner__content {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 0.92rem;
+      font-weight: 600;
+    }
+    .escalation-banner__icon {
+      font-size: 1.8rem;
+      animation: ring-pulse-fast 0.6s infinite;
+    }
+
+    /* Form Controls & Modal */
+    .form-group {
+      margin-bottom: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .form-label {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--text-muted);
+    }
+    .form-select, .form-input {
+      width: 100%;
+      background: var(--bg-inner);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      color: var(--text-primary);
+      padding: 10px 14px;
+      font-family: 'Inter', sans-serif;
+      font-size: 0.86rem;
+      outline: none;
+      transition: var(--transition);
+    }
+    .form-select:focus, .form-input:focus {
+      border-color: var(--clr-ack);
+      box-shadow: 0 0 12px var(--clr-ack-glow);
+    }
+    .btn-sm {
+      padding: 6px 14px;
+      font-size: 0.76rem;
+      border-radius: 6px;
+      border: 1px solid rgba(139, 92, 246, 0.3);
+      background: rgba(139, 92, 246, 0.12);
+      color: #c084fc;
+      cursor: pointer;
+      font-weight: 600;
+      transition: var(--transition);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn-sm:hover {
+      background: rgba(139, 92, 246, 0.25);
+      border-color: rgba(139, 92, 246, 0.5);
+      color: #ffffff;
+      transform: translateY(-1px);
+    }
+    /* Modal styles */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.75);
+      backdrop-filter: blur(6px);
+      z-index: 1000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+    .modal-overlay.active {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .modal-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius);
+      padding: 28px;
+      max-width: 480px;
+      width: 100%;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.8);
+      transform: scale(0.95);
+      transition: transform 0.25s ease;
+    }
+    .modal-overlay.active .modal-box {
+      transform: scale(1);
+    }
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 20px;
+    }
+    .modal-title {
+      font-size: 1.15rem;
+      font-weight: 800;
+      color: var(--text-primary);
+    }
+    .modal-close {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      font-size: 1.3rem;
+      cursor: pointer;
+    }
+    .modal-actions {
+      display: flex;
+      gap: 12px;
+      margin-top: 24px;
+      justify-content: flex-end;
     }
 
     /* ===================================================================
@@ -570,7 +740,11 @@
     }
 
     @media (min-width: 640px) {
-      .metrics-grid { grid-template-columns: repeat(4, 1fr); }
+      .metrics-grid { grid-template-columns: repeat(3, 1fr); }
+    }
+
+    @media (min-width: 1024px) {
+      .metrics-grid { grid-template-columns: repeat(5, 1fr); }
     }
 
     .metric-box {
@@ -835,9 +1009,23 @@
         <span class="dot"></span>
         <span id="conn-text">Đang kết nối MQTT Broker (WSS 8884)...</span>
       </div>
-      <div class="conn-bar__broker">
-        broker.hivemq.com:8884/mqtt
+      <div class="conn-bar__right">
+        <span id="hw-status-badge" class="hw-badge hw-online">⚡ ESP32: ONLINE</span>
+        <div class="conn-bar__broker">
+          broker.hivemq.com:8884/mqtt
+        </div>
       </div>
+    </div>
+
+    <!-- ===== AUTO-ESCALATION ALERT BANNER ===== -->
+    <div id="escalation-banner" class="escalation-banner" style="display: none;">
+      <div class="escalation-banner__content">
+        <span class="escalation-banner__icon">🚨</span>
+        <div>
+          <strong>CẢNH BÁO LEO THANG (AUTO-ESCALATION):</strong> Sự cố khẩn cấp tại trạm ST01 chưa có Kỹ thuật viên tiếp nhận sau thời gian quy định! Hệ thống đã gửi tin khẩn cấp tới Quản đốc phân xưởng.
+        </div>
+      </div>
+      <button class="btn-sm" style="background: rgba(255,255,255,0.2); color:#fff; border-color:#fff;" onclick="dismissEscalation()">Đã ghi nhận</button>
     </div>
 
     <!-- ===== MAIN DASHBOARD GRID ===== -->
@@ -889,22 +1077,33 @@
       <section class="card control-card">
         <div>
           <div class="card__header">
-            <div class="card__title">Điều khiển 2 chiều từ xa</div>
+            <div class="card__title">Điều khiển 2 chiều & Phân công</div>
             <span class="card__badge-sub">TOPIC COMMAND</span>
           </div>
+
+          <div class="form-group">
+            <label class="form-label" for="tech-select">👨‍🔧 Kỹ thuật viên tiếp nhận (ACK):</label>
+            <select id="tech-select" class="form-select">
+              <option value="Nguyễn Văn A (Cơ khí)">Nguyễn Văn A (Cơ khí)</option>
+              <option value="Trần Thị B (Tự động hóa)">Trần Thị B (Tự động hóa)</option>
+              <option value="Lê Văn C (Bảo trì cơ điện)">Lê Văn C (Bảo trì cơ điện)</option>
+              <option value="Quản đốc trực ban">Quản đốc trực ban</option>
+            </select>
+          </div>
+
           <div class="control-buttons">
-            <button id="btn-ack" class="btn btn--ack" onclick="sendCommand('ACKNOWLEDGE')" disabled>
+            <button id="btn-ack" class="btn btn--ack" onclick="handleAckClick()" disabled>
               <span class="btn__icon">🔔</span>
               Tiếp nhận sự cố (ACK)
             </button>
-            <button id="btn-reset" class="btn btn--reset" onclick="sendCommand('RESET')" disabled>
+            <button id="btn-reset" class="btn btn--reset" onclick="openResetModal()" disabled>
               <span class="btn__icon">🔄</span>
               Hoàn tất khắc phục (RESET)
             </button>
           </div>
         </div>
         <div class="control-hint">
-          🛡️ <strong>Cơ chế khóa liên động (Interlock)</strong>: Nút ACK chỉ mở khi có sự cố WARNING/EMERGENCY. Nút RESET chỉ kích hoạt khi hệ thống đang xử lý lỗi, bảo vệ an toàn sản xuất chống bấm nhầm.
+          🛡️ <strong>Cơ chế khóa liên động (Interlock) & Smart 4.0</strong>: Nút ACK ghi nhận định danh Kỹ thuật viên tiếp nhận. Nút RESET yêu cầu phân loại nguyên nhân gốc (Root Cause) để tối ưu Lean MTTR.
         </div>
       </section>
 
@@ -934,6 +1133,12 @@
             <div class="metric-box__label">MTTR trung bình</div>
             <div id="kpi-mttr" class="metric-box__value">—</div>
             <div class="metric-box__unit">Khắc phục TB từ DB</div>
+          </div>
+          <div class="metric-box">
+            <span class="metric-box__icon">📈</span>
+            <div class="metric-box__label">Tỷ lệ khả dụng</div>
+            <div id="kpi-availability" class="metric-box__value" style="color: var(--clr-normal);">100%</div>
+            <div class="metric-box__unit">OEE Availability</div>
           </div>
           <div class="metric-box">
             <span class="metric-box__icon">📊</span>
@@ -976,7 +1181,10 @@
       <section class="card table-card">
         <div class="card__header">
           <div class="card__title">Bảng nhật ký sự cố chi tiết</div>
-          <span class="card__badge-sub">LƯU TRỮ VĨNH VIỄN</span>
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <button class="btn-sm" onclick="exportToCSV()">📥 Xuất Báo Cáo CSV</button>
+            <span class="card__badge-sub">LƯU TRỮ VĨNH VIỄN</span>
+          </div>
         </div>
         <div class="history-table-wrapper">
           <table class="history-table">
@@ -986,6 +1194,8 @@
                 <th>Thời điểm</th>
                 <th>Mức độ</th>
                 <th>Loại sự cố</th>
+                <th>Kỹ thuật viên</th>
+                <th>Nguyên nhân gốc</th>
                 <th>MTTA</th>
                 <th>Downtime</th>
                 <th>Trạng thái</th>
@@ -993,7 +1203,7 @@
             </thead>
             <tbody id="history-body">
               <tr>
-                <td colspan="7" class="history-empty">Chưa ghi nhận sự cố nào trong CSDL</td>
+                <td colspan="9" class="history-empty">Chưa ghi nhận sự cố nào trong CSDL</td>
               </tr>
             </tbody>
           </table>
@@ -1038,24 +1248,30 @@
     // =================================================================
     //  2. DOM ELEMENT REFERENCES
     // =================================================================
-    const $connBar      = document.getElementById('conn-bar');
-    const $connText     = document.getElementById('conn-text');
-    const $stationCard  = document.getElementById('station-card');
-    const $statusRing   = document.getElementById('status-ring');
-    const $statusIcon   = document.getElementById('status-icon');
-    const $statusText   = document.getElementById('status-text');
-    const $issueText    = document.getElementById('issue-text');
-    const $updateTime   = document.getElementById('update-time');
-    const $liveTimer    = document.getElementById('live-timer');
-    const $liveTimerV   = document.getElementById('live-timer-value');
-    const $btnAck       = document.getElementById('btn-ack');
-    const $btnReset     = document.getElementById('btn-reset');
-    const $kpiMtta      = document.getElementById('kpi-mtta');
-    const $kpiDowntime  = document.getElementById('kpi-downtime');
-    const $kpiMttr      = document.getElementById('kpi-mttr');
-    const $kpiTotal     = document.getElementById('kpi-total');
-    const $historyBody  = document.getElementById('history-body');
-    const $eventLog     = document.getElementById('event-log');
+    const $connBar          = document.getElementById('conn-bar');
+    const $connText         = document.getElementById('conn-text');
+    const $hwBadge          = document.getElementById('hw-status-badge');
+    const $escalationBanner = document.getElementById('escalation-banner');
+    const $stationCard      = document.getElementById('station-card');
+    const $statusRing       = document.getElementById('status-ring');
+    const $statusIcon       = document.getElementById('status-icon');
+    const $statusText       = document.getElementById('status-text');
+    const $issueText        = document.getElementById('issue-text');
+    const $updateTime       = document.getElementById('update-time');
+    const $liveTimer        = document.getElementById('live-timer');
+    const $liveTimerV       = document.getElementById('live-timer-value');
+    const $techSelect       = document.getElementById('tech-select');
+    const $btnAck           = document.getElementById('btn-ack');
+    const $btnReset         = document.getElementById('btn-reset');
+    const $kpiMtta          = document.getElementById('kpi-mtta');
+    const $kpiDowntime      = document.getElementById('kpi-downtime');
+    const $kpiMttr          = document.getElementById('kpi-mttr');
+    const $kpiAvailability  = document.getElementById('kpi-availability');
+    const $kpiTotal         = document.getElementById('kpi-total');
+    const $historyBody      = document.getElementById('history-body');
+    const $eventLog         = document.getElementById('event-log');
+    const $resetModal       = document.getElementById('reset-modal');
+    const $reasonSelect     = document.getElementById('reason-select');
 
     // =================================================================
     //  3. TRẠNG THÁI ỨNG DỤNG (STATE)
@@ -1065,6 +1281,7 @@
     const MAX_HISTORY_ROWS = 10;
 
     let incidentHistory = [];
+    let currentExportHistory = [];
     let activeIncident = null;
     let downtimeInterval = null;
     let downtimeStartTime = null;
@@ -1276,22 +1493,52 @@
 
         // --- Xử lý TOPIC STATUS (từ ESP32 Edge) ---
         if (topic === TOPIC_STATUS) {
-          const { station_id, status, issue_type } = payload;
+          const { station_id, status, issue_type, technician, buffered } = payload;
           if (station_id !== 'ST01' || !status) return;
+
+          // Xử lý LWT (Last Will and Testament)
+          if (status === 'OFFLINE') {
+            $hwBadge.className = 'hw-badge hw-offline';
+            $hwBadge.textContent = '⚡ ESP32: OFFLINE (LWT)';
+            addLogEntry('emergency', `⚠️ [LWT] Nút bấm ESP32 trạm ${station_id} đã mất kết nối / mất nguồn!`);
+            updateStationStatus('OFFLINE', 'MẤT KẾT NỐI PHẦN CỨNG');
+            return;
+          } else {
+            $hwBadge.className = 'hw-badge hw-online';
+            $hwBadge.textContent = '⚡ ESP32: ONLINE';
+          }
 
           updateStationStatus(status, issue_type);
           trackIncident(status, issue_type);
 
           const issueLabel = ISSUE_LABELS[issue_type] || issue_type;
-          addLogEntry(status.toLowerCase(), `[ESP32] Trạm ${station_id}: ${status} | ${issueLabel}`);
+          const techLabel = technician ? ` | KTV: ${technician}` : '';
+          const bufferLabel = buffered ? ' [Flash Sync]' : '';
+          addLogEntry(status.toLowerCase(), `[ESP32] Trạm ${station_id}: ${status} | ${issueLabel}${techLabel}${bufferLabel}`);
         }
 
         // --- Xử lý TOPIC ANALYTICS (từ Backend Analytics Service) ---
         else if (topic === TOPIC_ANALYTICS) {
-          const { station_id, current_downtime, mtta, avg_mttr, incident_count, breakdown, recent_history } = payload;
+          const { station_id, current_downtime, mtta, avg_mttr, incident_count, availability, escalated, hardware_online, breakdown, recent_history } = payload;
           if (station_id !== 'ST01') return;
 
-          updateKPIFromBackend(current_downtime, mtta, avg_mttr, incident_count);
+          updateKPIFromBackend(current_downtime, mtta, avg_mttr, incident_count, availability);
+
+          // Cập nhật cảnh báo leo thang (Escalation)
+          if (escalated) {
+            $escalationBanner.style.display = 'flex';
+          } else {
+            $escalationBanner.style.display = 'none';
+          }
+
+          // Cập nhật trạng thái phần cứng (LWT Hardware Online/Offline)
+          if (hardware_online === false) {
+            $hwBadge.className = 'hw-badge hw-offline';
+            $hwBadge.textContent = '⚡ ESP32: OFFLINE';
+          } else if (hardware_online === true) {
+            $hwBadge.className = 'hw-badge hw-online';
+            $hwBadge.textContent = '⚡ ESP32: ONLINE';
+          }
 
           // Cập nhật biểu đồ & bảng dữ liệu từ CSDL SQLite
           if (breakdown) updateDoughnutChart(breakdown);
@@ -1307,8 +1554,13 @@
     //  8. CẬP NHẬT GIAO DIỆN TRẠNG THÁI TRẠM
     // =================================================================
     function updateStationStatus(status, issueType) {
-      const config = STATUS_CONFIG[status];
-      if (!config) return;
+      const config = STATUS_CONFIG[status] || {
+        icon:  '⏳',
+        text:  'CHỜ TÍN HIỆU TỪ TRẠM...',
+        issue: 'Đang kết nối',
+        color: 'var(--clr-offline)',
+        ring:  'offline',
+      };
 
       currentStatus = status;
 
@@ -1348,21 +1600,52 @@
     // =================================================================
     //  9. GỬI LỆNH ĐIỀU KHIỂN XUỐNG ESP32 & BACKEND (TOPIC COMMAND)
     // =================================================================
-    function sendCommand(command) {
+    function handleAckClick() {
+      if ($btnAck.disabled) return;
+      const tech = $techSelect.value;
+      sendCommand('ACKNOWLEDGE', '', tech);
+    }
+
+    function openResetModal() {
+      if ($btnReset.disabled) return;
+      $resetModal.classList.add('active');
+    }
+
+    function closeResetModal() {
+      $resetModal.classList.remove('active');
+    }
+
+    function confirmReset() {
+      const reason = $reasonSelect.value;
+      sendCommand('RESET', reason, '');
+      closeResetModal();
+    }
+
+    function dismissEscalation() {
+      $escalationBanner.style.display = 'none';
+    }
+
+    function sendCommand(command, reasonCode = '', technician = '') {
       if (!mqttClient || !mqttClient.connected) {
         addLogEntry('emergency', '❌ Chưa kết nối MQTT Broker, không thể gửi lệnh');
         return;
       }
 
-      const payload = JSON.stringify({
+      const payloadObj = {
         command: command,
         station_id: 'ST01',
-      });
+      };
+      if (technician) payloadObj.technician = technician;
+      if (reasonCode) payloadObj.reason_code = reasonCode;
+
+      const payload = JSON.stringify(payloadObj);
 
       try {
         mqttClient.publish(TOPIC_COMMAND, payload, { qos: 0 });
-        const label = command === 'ACKNOWLEDGE' ? 'TIẾP NHẬN SỰ CỐ (ACK)' : 'HOÀN TẤT KHẮC PHỤC (RESET)';
-        addLogEntry('cmd', `🎮 [LỆNH ĐIỀU KHIỂN] Đã gửi lệnh ${label} tới trạm ST01`);
+        const label = command === 'ACKNOWLEDGE'
+          ? `TIẾP NHẬN SỰ CỐ (ACK - KTV: ${technician || 'N/A'})`
+          : `HOÀN TẤT KHẮC PHỤC (RESET - Lý do: ${reasonCode || 'N/A'})`;
+        addLogEntry('cmd', `🎮 [LỆNH ĐIỀU KHIỂN] Đã gửi ${label} tới trạm ST01`);
       } catch (e) {
         addLogEntry('emergency', '❌ Lỗi gửi lệnh: ' + e.message);
       }
@@ -1371,7 +1654,7 @@
     // =================================================================
     //  10. CẬP NHẬT CÁC THẺ KPI TỪ BACKEND
     // =================================================================
-    function updateKPIFromBackend(currentDowntime, mtta, avgMttr, incidentCount) {
+    function updateKPIFromBackend(currentDowntime, mtta, avgMttr, incidentCount, availability) {
       if (mtta !== null && mtta !== undefined) {
         $kpiMtta.textContent = mtta > 0 ? formatDuration(mtta * 1000) : '0s';
         flashMetric($kpiMtta);
@@ -1385,6 +1668,18 @@
       if (avgMttr !== null && avgMttr !== undefined) {
         $kpiMttr.textContent = avgMttr > 0 ? formatDuration(avgMttr * 1000) : '0s';
         flashMetric($kpiMttr);
+      }
+
+      if (availability !== null && availability !== undefined) {
+        $kpiAvailability.textContent = availability + '%';
+        if (availability >= 90) {
+          $kpiAvailability.style.color = 'var(--clr-normal)';
+        } else if (availability >= 75) {
+          $kpiAvailability.style.color = 'var(--clr-warning)';
+        } else {
+          $kpiAvailability.style.color = 'var(--clr-emergency)';
+        }
+        flashMetric($kpiAvailability);
       }
 
       if (incidentCount !== null && incidentCount !== undefined) {
@@ -1411,6 +1706,8 @@
 
     function updateBarChartAndHistory(recentHistory) {
       if (!barChart) return;
+
+      currentExportHistory = recentHistory;
 
       const labels = [];
       const data = [];
@@ -1442,7 +1739,7 @@
 
     function renderHistoryTableFromDB(historyList) {
       if (!historyList || historyList.length === 0) {
-        $historyBody.innerHTML = '<tr><td colspan="7" class="history-empty">Chưa ghi nhận sự cố nào trong CSDL</td></tr>';
+        $historyBody.innerHTML = '<tr><td colspan="9" class="history-empty">Chưa ghi nhận sự cố nào trong CSDL</td></tr>';
         return;
       }
 
@@ -1454,6 +1751,8 @@
         const severityClass = (item.severity === 'EMERGENCY' || item.issue_type === 'MACHINE_FAIL') ? 'emergency' : 'warning';
         const severityLabel = severityClass === 'emergency' ? 'Khẩn cấp' : 'Cảnh báo';
         const issueLabel = ISSUE_LABELS[item.issue_type] || item.issue_type || '—';
+        const techStr = item.technician || '—';
+        const reasonStr = item.reason_code || '—';
         const mttaStr = item.mtta !== null && item.mtta !== undefined ? formatDuration(item.mtta * 1000) : '—';
         const downtimeStr = item.downtime !== null && item.downtime !== undefined ? formatDuration(item.downtime * 1000) : '—';
 
@@ -1463,6 +1762,8 @@
             <td style="font-family:'JetBrains Mono',monospace;">${item.created_at || '—'}</td>
             <td><span class="severity-badge ${severityClass}">${severityLabel}</span></td>
             <td>${issueLabel}</td>
+            <td style="color:#c084fc; font-weight:600;">${techStr}</td>
+            <td style="color:#fbbf24; font-size:0.78rem;">${reasonStr}</td>
             <td style="font-family:'JetBrains Mono',monospace; font-weight:600;">${mttaStr}</td>
             <td style="font-family:'JetBrains Mono',monospace; font-weight:600; color:var(--clr-normal);">${downtimeStr}</td>
             <td><span style="color:var(--clr-normal)">✅ Đã lưu CSDL</span></td>
@@ -1471,6 +1772,41 @@
       });
 
       $historyBody.innerHTML = html;
+    }
+
+    // =================================================================
+    //  11b. XUẤT BÁO CÁO DỮ LIỆU SỰ CỐ RA FILE CSV (EXCEL COMPATIBLE)
+    // =================================================================
+    function exportToCSV() {
+      if (!currentExportHistory || currentExportHistory.length === 0) {
+        alert('Chưa có dữ liệu sự cố để xuất báo cáo CSV!');
+        return;
+      }
+
+      const headers = ['Mã Sự Cố (#)', 'Trạm', 'Thời Điểm', 'Mức Độ', 'Loại Sự Cố', 'Kỹ Thuật Viên', 'Nguyên Nhân Gốc', 'MTTA (giây)', 'Downtime (giây)', 'Trạng Thái'];
+      const rows = currentExportHistory.map(item => [
+        `#${item.id}`,
+        item.station_id || 'ST01',
+        `"${item.created_at || ''}"`,
+        item.severity || '',
+        `"${ISSUE_LABELS[item.issue_type] || item.issue_type || ''}"`,
+        `"${item.technician || 'N/A'}"`,
+        `"${item.reason_code || 'N/A'}"`,
+        item.mtta !== null && item.mtta !== undefined ? item.mtta : '',
+        item.downtime !== null && item.downtime !== undefined ? item.downtime : '',
+        item.status || 'COMPLETED'
+      ]);
+
+      const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\r\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.setAttribute('href', url);
+      link.setAttribute('download', `Andon_Report_Line1_${new Date().toISOString().slice(0, 10)}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      addLogEntry('analytics', '📥 Đã xuất tệp báo cáo CSV thành công');
     }
 
     // =================================================================
@@ -1571,5 +1907,35 @@
       connectMQTT();
     });
   </script>
+
+  <!-- Modal Phân tích nguyên nhân gốc khi RESET -->
+  <div id="reset-modal" class="modal-overlay">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 class="modal-title">🔧 Hoàn tất khắc phục sự cố</h3>
+        <button class="modal-close" onclick="closeResetModal()">&times;</button>
+      </div>
+      <p style="font-size: 0.86rem; color: var(--text-secondary); margin-bottom: 16px;">
+        Vui lòng chọn <strong>Nguyên nhân gốc (Root Cause Code)</strong> để lưu vào CSDL và hệ sinh thái Lean Analytics:
+      </p>
+      <div class="form-group">
+        <label class="form-label" for="reason-select">Mã phân loại nguyên nhân sự cố:</label>
+        <select id="reason-select" class="form-select">
+          <option value="M01 - Kẹt cơ khí / Gãy dao cụ">M01 - Kẹt cơ khí / Gãy dao cụ</option>
+          <option value="M02 - Động cơ quá tải / Quá nhiệt">M02 - Động cơ quá tải / Quá nhiệt</option>
+          <option value="E01 - Cảm biến quang bị bẩn / Sai vị trí">E01 - Cảm biến quang bị bẩn / Sai vị trí</option>
+          <option value="E02 - Chập nguồn / Đứt cáp tín hiệu">E02 - Chập nguồn / Đứt cáp tín hiệu</option>
+          <option value="S01 - Hết phôi / Chờ tiếp liệu">S01 - Hết phôi / Chờ tiếp liệu</option>
+          <option value="O01 - Thao tác công nhân chưa chuẩn">O01 - Thao tác công nhân chưa chuẩn</option>
+        </select>
+      </div>
+      <div class="modal-actions">
+        <button class="btn-sm" style="background: rgba(255,255,255,0.06); border-color: var(--border-color); color: var(--text-secondary);" onclick="closeResetModal()">Hủy</button>
+        <button class="btn btn--reset" style="padding: 10px 20px; font-size: 0.84rem;" onclick="confirmReset()">
+          <span class="btn__icon">✅</span> Xác nhận & Reset Chuyền
+        </button>
+      </div>
+    </div>
+  </div>
 </body>
 </html>

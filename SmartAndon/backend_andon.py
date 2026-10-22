@@ -63,6 +63,47 @@ VN_TZ = timezone(timedelta(hours=7))
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE_DIR, "andon_history.db")
 
+# =============================================================================
+#  CẤU HÌNH THÔNG BÁO TỨC THỜI TELEGRAM & LEO THANG SỰ CỐ (ESCALATION)
+# =============================================================================
+TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
+TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
+ESCALATION_TIMEOUT = int(os.getenv("ESCALATION_TIMEOUT", "60"))  # Mặc định 60s để dễ nghiệm thu demo
+
+import urllib.parse
+import urllib.request
+
+
+def send_telegram_notification(title: str, message: str):
+    """
+    Gửi tin nhắn cảnh báo tức thời qua Telegram Bot.
+    Nếu chưa cấu hình Token/ChatID, in hộp thông báo giả lập trực quan trên Console.
+    """
+    full_text = f"<b>{title}</b>\n\n{message}\n\n<i>Thời gian: {datetime.now(VN_TZ).strftime('%Y-%m-%d %H:%M:%S')}</i>"
+    
+    if TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID:
+        try:
+            url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
+            data = urllib.parse.urlencode({
+                "chat_id": TELEGRAM_CHAT_ID,
+                "text": full_text,
+                "parse_mode": "HTML"
+            }).encode("utf-8")
+            req = urllib.request.Request(url, data=data, method="POST")
+            with urllib.request.urlopen(req, timeout=4) as resp:
+                pass
+            print(f"[TELEGRAM] 🚀 Đã gửi cảnh báo Telegram thành công!")
+        except Exception as e:
+            print(f"[TELEGRAM] ⚠️ Lỗi kết nối Telegram API: {e}")
+    else:
+        # Giả lập thông báo trực quan trên Console cho mục đích kiểm thử đồ án
+        print("\n" + "┌" + "─" * 68 + "┐")
+        print(f"│ 📱 [TELEGRAM ALERT SIMULATOR] {title[:37]:<37} │")
+        print("├" + "─" * 68 + "┤")
+        for line in message.splitlines():
+            print(f"│   {line[:64]:<64} │")
+        print("└" + "─" * 68 + "┘\n")
+
 
 # =============================================================================
 #  LỚP QUẢN LÝ CƠ SỞ DỮ LIỆU SQLITE (DATABASE PERSISTENCE)
@@ -87,7 +128,7 @@ class AndonDatabase:
         return conn
 
     def _init_db(self):
-        """Khởi tạo bảng incidents nếu chưa tồn tại."""
+        """Khởi tạo bảng incidents nếu chưa tồn tại, tự động cập nhật schema mở rộng."""
         with self.lock:
             with self._get_connection() as conn:
                 cursor = conn.cursor()
@@ -105,13 +146,22 @@ class AndonDatabase:
                         downtime REAL,
                         status TEXT NOT NULL,
                         created_at TEXT NOT NULL,
-                        updated_at TEXT NOT NULL
+                        updated_at TEXT NOT NULL,
+                        technician TEXT,
+                        reason_code TEXT
                     );
                 """)
                 cursor.execute("""
                     CREATE INDEX IF NOT EXISTS idx_station_status 
                     ON incidents (station_id, status);
                 """)
+                # Tự động migrate thêm cột nếu file CSDL đã có từ trước
+                cursor.execute("PRAGMA table_info(incidents);")
+                existing_cols = [r["name"] for r in cursor.fetchall()]
+                if "technician" not in existing_cols:
+                    cursor.execute("ALTER TABLE incidents ADD COLUMN technician TEXT;")
+                if "reason_code" not in existing_cols:
+                    cursor.execute("ALTER TABLE incidents ADD COLUMN reason_code TEXT;")
                 conn.commit()
 
     def insert_incident(self, incident_number, station_id, severity, issue_type, t_start, created_at):
@@ -123,34 +173,34 @@ class AndonDatabase:
                     INSERT INTO incidents (
                         incident_number, station_id, severity, issue_type,
                         t_start, t_ack, t_resolve, mtta, downtime,
-                        status, created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, 'IN_PROGRESS', ?, ?);
+                        status, created_at, updated_at, technician, reason_code
+                    ) VALUES (?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, 'IN_PROGRESS', ?, ?, NULL, NULL);
                 """, (incident_number, station_id, severity, issue_type, t_start, created_at, created_at))
                 conn.commit()
                 return cursor.lastrowid
 
-    def update_acknowledge(self, db_id, t_ack, mtta, issue_type, updated_at):
-        """Cập nhật thời điểm tiếp nhận ACK và MTTA vào CSDL."""
+    def update_acknowledge(self, db_id, t_ack, mtta, issue_type, updated_at, technician="KTV"):
+        """Cập nhật thời điểm tiếp nhận ACK, MTTA và định danh Kỹ thuật viên vào CSDL."""
         with self.lock:
             with self._get_connection() as conn:
                 cursor = conn.cursor()
                 cursor.execute("""
                     UPDATE incidents
-                    SET t_ack = ?, mtta = ?, issue_type = ?, status = 'ACKNOWLEDGED', updated_at = ?
+                    SET t_ack = ?, mtta = ?, issue_type = ?, status = 'ACKNOWLEDGED', updated_at = ?, technician = ?
                     WHERE id = ?;
-                """, (t_ack, mtta, issue_type, updated_at, db_id))
+                """, (t_ack, mtta, issue_type, updated_at, technician, db_id))
                 conn.commit()
 
-    def update_resolve(self, db_id, t_resolve, downtime, updated_at):
-        """Cập nhật thời điểm giải quyết RESET và Downtime vào CSDL."""
+    def update_resolve(self, db_id, t_resolve, downtime, updated_at, reason_code="Đã khắc phục"):
+        """Cập nhật thời điểm giải quyết RESET, Downtime và Nguyên nhân lỗi vào CSDL."""
         with self.lock:
             with self._get_connection() as conn:
                 cursor = conn.cursor()
                 cursor.execute("""
                     UPDATE incidents
-                    SET t_resolve = ?, downtime = ?, status = 'COMPLETED', updated_at = ?
+                    SET t_resolve = ?, downtime = ?, status = 'COMPLETED', updated_at = ?, reason_code = ?
                     WHERE id = ?;
-                """, (t_resolve, downtime, updated_at, db_id))
+                """, (t_resolve, downtime, updated_at, reason_code, db_id))
                 conn.commit()
 
     def update_severity(self, db_id, severity, issue_type, updated_at):
@@ -172,7 +222,8 @@ class AndonDatabase:
                 cursor = conn.cursor()
                 cursor.execute("""
                     SELECT id, incident_number, station_id, severity, issue_type,
-                           t_start, t_ack, t_resolve, mtta, downtime, status, created_at
+                           t_start, t_ack, t_resolve, mtta, downtime, status, created_at,
+                           technician, reason_code
                     FROM incidents
                     WHERE station_id = ? AND status = 'COMPLETED'
                     ORDER BY id ASC;
@@ -193,6 +244,8 @@ class AndonDatabase:
                         "downtime": r["downtime"],
                         "status": r["status"],
                         "created_at": r["created_at"],
+                        "technician": r["technician"] if "technician" in r.keys() and r["technician"] else "KTV",
+                        "reason_code": r["reason_code"] if "reason_code" in r.keys() and r["reason_code"] else "Đã khắc phục",
                     })
                 return results
 
@@ -203,7 +256,8 @@ class AndonDatabase:
                 cursor = conn.cursor()
                 cursor.execute("""
                     SELECT id, incident_number, station_id, severity, issue_type,
-                           t_start, t_ack, t_resolve, mtta, downtime, status, created_at
+                           t_start, t_ack, t_resolve, mtta, downtime, status, created_at,
+                           technician, reason_code
                     FROM incidents
                     WHERE station_id = ? AND status IN ('IN_PROGRESS', 'ACKNOWLEDGED')
                     ORDER BY id DESC LIMIT 1;
@@ -223,6 +277,8 @@ class AndonDatabase:
                         "downtime": r["downtime"],
                         "status": r["status"],
                         "created_at": r["created_at"],
+                        "technician": r["technician"] if "technician" in r.keys() and r["technician"] else "",
+                        "reason_code": r["reason_code"] if "reason_code" in r.keys() and r["reason_code"] else "",
                     }
                 return None
 
@@ -270,6 +326,10 @@ class IncidentTracker:
 
         # Downtime sự cố vừa qua (giây)
         self.last_downtime = 0.0
+
+        # Thời điểm bắt đầu dịch vụ để tính toán chỉ số OEE Availability %
+        self.service_start_time = time.time()
+        self.is_hardware_offline = False
 
         # Tự động nạp dữ liệu từ SQLite khi khởi động
         self._restore_from_database()
@@ -340,19 +400,56 @@ class IncidentTracker:
                 print(f"   MTTA gần nhất từ DB   : {self._format_duration(self.last_mtta)}")
             print("=" * 70 + "\n")
 
+    def on_hardware_offline(self, station_id="ST01"):
+        """Ghi nhận sự cố mất kết nối phần cứng từ bản tin LWT."""
+        with self.lock:
+            self.is_hardware_offline = True
+            self.last_status[station_id] = "OFFLINE"
+            print(f"\n[LWT] ⚠️ PHẦN CỨNG TRẠM {station_id} ĐÃ MẤT KẾT NỐI (OFFLINE)!")
+            send_telegram_notification(
+                f"⚠️ MẤT KẾT NỐI PHẦN CỨNG - {station_id}",
+                f"Thiết bị nút bấm tại trạm {station_id} đã bị ngắt kết nối đột ngột (Mất nguồn / Đứt cáp mạng LWT)."
+            )
+            return True
+
+    def check_escalation(self, station_id="ST01"):
+        """Kiểm tra sự cố khẩn cấp chưa được xử lý để tự động leo thang (Auto-Escalation)."""
+        with self.lock:
+            incident = self.active_incidents.get(station_id)
+            if not incident:
+                return False
+            now = self._now()
+            # Nếu sự cố EMERGENCY chưa có ai ACK và chưa leo thang
+            if incident.get("severity") == "EMERGENCY" and incident.get("t_ack") is None:
+                if not incident.get("escalated", False):
+                    elapsed = now - incident["t_start"]
+                    if elapsed >= ESCALATION_TIMEOUT:
+                        incident["escalated"] = True
+                        print("\n" + "!" * 70)
+                        print(f"🚨 [AUTO-ESCALATION] SỰ CỐ #{incident['id']} CHƯA ĐƯỢC TIẾP NHẬN SAU {int(elapsed)}s!")
+                        print(f"   Đang tự động leo thang cấp Quản đốc phân xưởng & gửi tin khẩn cấp...")
+                        print("!" * 70 + "\n")
+                        send_telegram_notification(
+                            f"🚨 CẢNH BÁO LEO THANG CẤP QUẢN ĐỐC - {station_id}",
+                            f"Sự cố khẩn cấp #{incident['id']} ({incident['issue_type']}) tại trạm {station_id} chưa có Kỹ thuật viên tiếp nhận sau {int(elapsed)} giây!\n👉 Yêu cầu Quản đốc phân xưởng can thiệp xử lý ngay!"
+                        )
+                        return True
+            return False
+
     # -------------------------------------------------------------------------
     #  Xử lý thay đổi trạng thái từ ESP32 (Topic Status)
     # -------------------------------------------------------------------------
-    def on_status_change(self, station_id, new_status, issue_type):
+    def on_status_change(self, station_id, new_status, issue_type="NONE", technician=""):
         """
         Xử lý khi nhận được thay đổi trạng thái từ trạm ST01.
 
         Luồng xử lý sự cố:
-          NORMAL -> WARNING/EMERGENCY       : Bắt đầu sự cố mới (ghi SQLite)
-          WARNING/EMERGENCY -> ACKNOWLEDGED : Ghi nhận ACK (tính MTTA & update SQLite)
-          Bất kỳ -> NORMAL                  : Kết thúc sự cố (tính Downtime, MTTR & update SQLite)
+          NORMAL -> WARNING/EMERGENCY       : Bắt đầu sự cố mới (ghi SQLite, alert Telegram)
+          WARNING/EMERGENCY -> ACKNOWLEDGED : Ghi nhận ACK (tính MTTA, lưu KTV, update SQLite)
+          Bất kỳ -> NORMAL                  : Kết thúc sự cố (tính Downtime, MTTR, lưu reason_code & update SQLite)
         """
         with self.lock:
+            self.is_hardware_offline = False
             old_status = self.last_status.get(station_id, "NORMAL")
             self.last_status[station_id] = new_status
 
@@ -391,6 +488,9 @@ class IncidentTracker:
                     "downtime": None,
                     "status": "IN_PROGRESS",
                     "created_at": time_str,
+                    "technician": "",
+                    "reason_code": "",
+                    "escalated": False
                 }
                 self.active_incidents[station_id] = incident
 
@@ -401,6 +501,11 @@ class IncidentTracker:
                 print(f"   Thời điểm : {time_str}")
                 print(f"   CSDL      : Đã lưu bản ghi vĩnh viễn vào andon_history.db")
                 print("=" * 70)
+
+                send_telegram_notification(
+                    f"🚨 SỰ CỐ MỚI #{incident['id']} - Trạm {station_id}",
+                    f"Mức độ: {new_status}\nLoại lỗi: {issue_type}\nThời điểm: {time_str}\nTrạng thái: Đang chờ Kỹ thuật viên tiếp nhận (ACK)..."
+                )
                 return True
 
             # ----- TIẾP NHẬN SỰ CỐ (ACK) -----
@@ -411,6 +516,8 @@ class IncidentTracker:
                     incident["mtta"] = now - incident["t_start"]
                     incident["issue_type"] = issue_type if issue_type != "NONE" else "IN_REPAIR"
                     incident["status"] = "ACKNOWLEDGED"
+                    if technician:
+                        incident["technician"] = technician
                     self.last_mtta = incident["mtta"]
 
                     # Cập nhật CSDL SQLite
@@ -419,15 +526,23 @@ class IncidentTracker:
                         t_ack=now,
                         mtta=incident["mtta"],
                         issue_type=incident["issue_type"],
+                        technician=incident.get("technician", ""),
                         updated_at=time_str
                     )
 
                     print("\n" + "-" * 70)
                     print(f"✅ TIẾP NHẬN SỰ CỐ #{incident['id']} - Trạm {station_id}")
+                    if incident.get("technician"):
+                        print(f"   Kỹ thuật viên             : {incident['technician']}")
                     print(f"   MTTA (Thời gian phản hồi) : {self._format_duration(incident['mtta'])}")
                     print(f"   Thời điểm ACK             : {time_str}")
                     print(f"   CSDL                      : Cập nhật MTTA thành công")
                     print("-" * 70)
+
+                    send_telegram_notification(
+                        f"✅ TIẾP NHẬN SỰ CỐ #{incident['id']} - Trạm {station_id}",
+                        f"Kỹ thuật viên: {incident.get('technician') or 'KTV Trực Tiếp'}\nMTTA: {self._format_duration(incident['mtta'])}\nThời điểm: {time_str}"
+                    )
                     return True
 
             # ----- KẾT THÚC SỰ CỐ (RESET -> NORMAL) -----
@@ -444,6 +559,7 @@ class IncidentTracker:
                         db_id=incident["db_id"],
                         t_resolve=now,
                         downtime=incident["downtime"],
+                        reason_code=incident.get("reason_code", ""),
                         updated_at=time_str
                     )
 
@@ -452,6 +568,8 @@ class IncidentTracker:
                     print("\n" + "=" * 70)
                     print(f"🔧 HOÀN TẤT SỰ CỐ #{incident['id']} - Trạm {station_id}")
                     print(f"   Downtime tổng    : {self._format_duration(incident['downtime'])}")
+                    if incident.get("reason_code"):
+                        print(f"   Nguyên nhân gốc  : {incident['reason_code']}")
                     if incident["mtta"] is not None:
                         print(f"   MTTA (phản hồi)  : {self._format_duration(incident['mtta'])}")
                         repair_time = incident["downtime"] - incident["mtta"]
@@ -460,6 +578,11 @@ class IncidentTracker:
                         print("   MTTA              : Chưa tiếp nhận (reset trực tiếp)")
                     print(f"   CSDL             : Đã chốt bản ghi COMPLETED vào andon_history.db")
                     print("=" * 70)
+
+                    send_telegram_notification(
+                        f"🔧 HOÀN TẤT SỰ CỐ #{incident['id']} - Trạm {station_id}",
+                        f"Downtime tổng: {self._format_duration(incident['downtime'])}\nNguyên nhân gốc: {incident.get('reason_code') or incident.get('issue_type')}\nKỹ thuật viên: {incident.get('technician') or 'N/A'}"
+                    )
 
                     # In báo cáo tổng hợp sau mỗi sự cố hoàn tất
                     self._print_summary()
@@ -488,10 +611,10 @@ class IncidentTracker:
     # -------------------------------------------------------------------------
     #  Xử lý lệnh từ Web Dashboard (Topic Command)
     # -------------------------------------------------------------------------
-    def on_command(self, station_id, command):
+    def on_command(self, station_id, command, technician="", reason_code=""):
         """
         Xử lý lệnh ACKNOWLEDGE / RESET từ Web Dashboard.
-        Đồng bộ cập nhật thời gian phản hồi và lưu trữ CSDL.
+        Đồng bộ cập nhật thời gian phản hồi, danh tính KTV, mã lỗi và lưu trữ CSDL.
         """
         with self.lock:
             now = self._now()
@@ -504,6 +627,8 @@ class IncidentTracker:
                     incident["t_ack"] = now
                     incident["mtta"] = now - incident["t_start"]
                     incident["status"] = "ACKNOWLEDGED"
+                    if technician:
+                        incident["technician"] = technician
                     self.last_mtta = incident["mtta"]
 
                     self.db.update_acknowledge(
@@ -511,15 +636,23 @@ class IncidentTracker:
                         t_ack=now,
                         mtta=incident["mtta"],
                         issue_type=incident.get("issue_type", "IN_REPAIR"),
+                        technician=incident.get("technician", ""),
                         updated_at=time_str
                     )
 
                     print("\n" + "-" * 70)
                     print(f"✅ [CMD] TIẾP NHẬN SỰ CỐ #{incident['id']} - Trạm {station_id}")
+                    if incident.get("technician"):
+                        print(f"   Kỹ thuật viên             : {incident['technician']}")
                     print(f"   MTTA (Thời gian phản hồi) : {self._format_duration(incident['mtta'])}")
                     print(f"   Thời điểm ACK             : {time_str}")
                     print(f"   CSDL                      : Cập nhật MTTA thành công")
                     print("-" * 70)
+
+                    send_telegram_notification(
+                        f"✅ [WEB] TIẾP NHẬN SỰ CỐ #{incident['id']} - Trạm {station_id}",
+                        f"Kỹ thuật viên: {incident.get('technician') or 'Web Operator'}\nMTTA: {self._format_duration(incident['mtta'])}\nThời điểm: {time_str}"
+                    )
                     return True
 
             elif command == "RESET":
@@ -529,12 +662,15 @@ class IncidentTracker:
                     incident["t_resolve"] = now
                     incident["downtime"] = now - incident["t_start"]
                     incident["status"] = "COMPLETED"
+                    if reason_code:
+                        incident["reason_code"] = reason_code
                     self.last_downtime = incident["downtime"]
 
                     self.db.update_resolve(
                         db_id=incident["db_id"],
                         t_resolve=now,
                         downtime=incident["downtime"],
+                        reason_code=incident.get("reason_code", ""),
                         updated_at=time_str
                     )
 
@@ -542,11 +678,18 @@ class IncidentTracker:
 
                     print("\n" + "=" * 70)
                     print(f"🔧 [CMD] HOÀN TẤT SỰ CỐ #{incident['id']} - Trạm {station_id}")
-                    print(f"   Downtime tổng : {self._format_duration(incident['downtime'])}")
+                    print(f"   Downtime tổng    : {self._format_duration(incident['downtime'])}")
+                    if incident.get("reason_code"):
+                        print(f"   Nguyên nhân gốc  : {incident['reason_code']}")
                     if incident["mtta"] is not None:
-                        print(f"   MTTA          : {self._format_duration(incident['mtta'])}")
-                    print(f"   CSDL          : Đã lưu bản ghi COMPLETED vào andon_history.db")
+                        print(f"   MTTA             : {self._format_duration(incident['mtta'])}")
+                    print(f"   CSDL             : Đã lưu bản ghi COMPLETED vào andon_history.db")
                     print("=" * 70)
+
+                    send_telegram_notification(
+                        f"🔧 [WEB] HOÀN TẤT SỰ CỐ #{incident['id']} - Trạm {station_id}",
+                        f"Downtime tổng: {self._format_duration(incident['downtime'])}\nNguyên nhân gốc: {incident.get('reason_code') or incident.get('issue_type')}\nKỹ thuật viên: {incident.get('technician') or 'N/A'}"
+                    )
 
                     self._print_summary()
                     return True
@@ -558,16 +701,19 @@ class IncidentTracker:
     # -------------------------------------------------------------------------
     def get_analytics_payload(self, station_id="ST01"):
         """
-        Tạo payload JSON tuân thủ tuyệt đối Data Contract:
+        Tạo payload JSON tuân thủ Data Contract mở rộng Smart Andon 4.0:
         {
           "station_id": "ST01",
           "current_downtime": <float giây>,
           "mtta": <float giây>,
           "avg_mttr": <float giây>,
-          "incident_count": <int>
+          "incident_count": <int>,
+          "availability": <float 0-100%>,
+          "escalated": <bool>,
+          "hardware_online": <bool>,
+          "breakdown": { ... },
+          "recent_history": [ ... ]
         }
-        Đồng thời mở rộng trường dữ liệu (breakdown, recent_history) để Web Chart.js
-        vẽ Biểu đồ Bar Chart & Doughnut Chart ngay lập tức từ dữ liệu CSDL SQLite.
         """
         with self.lock:
             completed = self.completed_incidents
@@ -594,7 +740,17 @@ class IncidentTracker:
             # 4. incident_count: Tổng số sự cố tích lũy từ CSDL
             incident_count = self.incident_counter
 
-            # 5. Phân loại nguyên nhân lỗi (Machine Failure vs Material Low) cho Doughnut Chart
+            # 5. Availability Rate (Tỷ lệ khả dụng máy móc / OEE Availability)
+            elapsed_service = max(1.0, self._now() - self.service_start_time)
+            total_history_downtime = sum(i["downtime"] for i in completed if i.get("downtime") is not None)
+            active_downtime = (self._now() - incident["t_start"]) if incident else 0.0
+            accumulated_down = min(elapsed_service, total_history_downtime + active_downtime)
+            availability = max(0.0, min(100.0, round(((elapsed_service - accumulated_down) / elapsed_service) * 100.0, 1)))
+
+            # 6. Trạng thái Leo thang (Escalation)
+            escalated = incident.get("escalated", False) if incident else False
+
+            # 7. Phân loại nguyên nhân lỗi cho Doughnut Chart
             machine_fail_count = sum(
                 1 for i in completed
                 if i.get("issue_type") == "MACHINE_FAIL" or i.get("severity") == "EMERGENCY"
@@ -611,7 +767,7 @@ class IncidentTracker:
                 elif incident.get("issue_type") == "MATERIAL_LOW" or incident.get("severity") == "WARNING":
                     material_low_count += 1
 
-            # 6. Danh sách 10 sự cố gần nhất từ CSDL cho Bar Chart & Bảng lịch sử
+            # 8. Danh sách 10 sự cố gần nhất từ CSDL cho Bar Chart & Bảng lịch sử
             recent_history = []
             for inc in completed[-10:]:
                 recent_history.append({
@@ -619,6 +775,8 @@ class IncidentTracker:
                     "station_id": inc.get("station_id", station_id),
                     "severity": inc.get("severity", ""),
                     "issue_type": inc.get("issue_type", ""),
+                    "technician": inc.get("technician", ""),
+                    "reason_code": inc.get("reason_code", ""),
                     "downtime": round(inc["downtime"], 1) if inc.get("downtime") is not None else 0.0,
                     "mtta": round(inc["mtta"], 1) if inc.get("mtta") is not None else None,
                     "created_at": inc.get("created_at") or self._format_time(inc["t_start"]),
@@ -631,6 +789,9 @@ class IncidentTracker:
                 "mtta": mtta,
                 "avg_mttr": avg_mttr,
                 "incident_count": incident_count,
+                "availability": availability,
+                "escalated": escalated,
+                "hardware_online": not self.is_hardware_offline,
                 # Dữ liệu mở rộng cho biểu đồ trực quan Chart.js
                 "breakdown": {
                     "MACHINE_FAIL": machine_fail_count,
@@ -712,11 +873,15 @@ def publish_analytics():
 
 def analytics_timer():
     """
-    Timer thread: publish analytics định kỳ mỗi ANALYTICS_INTERVAL giây.
-    Cập nhật current_downtime real-time khi có sự cố đang xảy ra.
+    Timer thread:
+    - Tự động kiểm tra leo thang (Auto-Escalation) cho sự cố khẩn cấp.
+    - Publish analytics định kỳ mỗi ANALYTICS_INTERVAL giây.
+    - Cập nhật current_downtime real-time khi có sự cố đang xảy ra.
     """
     while True:
         time.sleep(ANALYTICS_INTERVAL)
+        # Kiểm tra tự động leo thang
+        escalated = tracker.check_escalation("ST01")
         publish_analytics()
 
 
@@ -779,12 +944,21 @@ def on_message(client, userdata, msg):
         station_id = payload.get("station_id", "")
         status = payload.get("status", "")
         issue_type = payload.get("issue_type", "")
+        technician = payload.get("technician", "")
+        is_buffered = payload.get("buffered", False)
 
         if station_id != "ST01" or not status:
             return
 
-        print(f"[{now_str}] 📩 {station_id} | Status: {status:<12} | Issue: {issue_type}")
-        has_event = tracker.on_status_change(station_id, status, issue_type)
+        if status == "OFFLINE":
+            print(f"[{now_str}] ⚠️ CẢNH BÁO LWT: Nút bấm ESP32 {station_id} đã mất kết nối (Hardware Offline)!")
+            has_event = tracker.on_hardware_offline(station_id)
+        else:
+            if is_buffered:
+                print(f"[{now_str}] 📦 [OFFLINE QUEUE SYNC] Nhận bản ghi đệm từ Flash ESP32: {status} ({issue_type})")
+            else:
+                print(f"[{now_str}] 📩 {station_id} | Status: {status:<12} | Issue: {issue_type} | Tech: {technician or 'N/A'}")
+            has_event = tracker.on_status_change(station_id, status, issue_type, technician=technician)
 
     # ---------------------------------------------------------------
     #  XỬ LÝ TOPIC COMMAND (từ Web Dashboard)
@@ -792,13 +966,15 @@ def on_message(client, userdata, msg):
     elif msg.topic == TOPIC_COMMAND:
         command = payload.get("command", "")
         station_id = payload.get("station_id", "")
+        technician = payload.get("technician", "")
+        reason_code = payload.get("reason_code", "")
 
         if station_id != "ST01" or command not in ("ACKNOWLEDGE", "RESET"):
             return
 
         label = "TIẾP NHẬN SỰ CỐ" if command == "ACKNOWLEDGE" else "HOÀN TẤT BẢO TRÌ"
-        print(f"[{now_str}] 🎮 Lệnh từ Web: {label} ({command}) cho trạm {station_id}")
-        has_event = tracker.on_command(station_id, command)
+        print(f"[{now_str}] 🎮 Lệnh từ Web: {label} ({command}) cho trạm {station_id} (KTV: {technician or 'N/A'}, Lý do: {reason_code or 'N/A'})")
+        has_event = tracker.on_command(station_id, command, technician=technician, reason_code=reason_code)
 
     # Nếu có sự kiện mới -> publish analytics ngay lập tức
     if has_event:

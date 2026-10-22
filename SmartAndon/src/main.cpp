@@ -19,6 +19,7 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <LiquidCrystal_I2C.h>
+#include <Preferences.h>
 #include <PubSubClient.h>
 #include <WiFi.h>
 #include <Wire.h>
@@ -59,6 +60,53 @@ const int BUZZER = 13;
 LiquidCrystal_I2C lcd(0x27, 16, 2); // LCD I2C, địa chỉ 0x27, 16 cột x 2 hàng
 WiFiClient espClient;
 PubSubClient mqttClient;
+
+// Đối tượng lưu trữ NVS bộ nhớ Flash
+Preferences preferences;
+String currentTechnician = ""; // Tên/Mã kỹ thuật viên tiếp nhận
+
+// Bộ đệm lưu trữ sự cố ngoại tuyến khi rớt mạng (Offline Buffer)
+struct OfflineIncident {
+  char status[16];
+  char issue[24];
+  unsigned long timestamp;
+};
+const int MAX_OFFLINE_BUFFER = 10;
+OfflineIncident offlineBuffer[MAX_OFFLINE_BUFFER];
+int offlineCount = 0;
+
+void enqueueOfflineIncident(const char *statusStr, const char *issueStr) {
+  if (offlineCount < MAX_OFFLINE_BUFFER) {
+    strncpy(offlineBuffer[offlineCount].status, statusStr, sizeof(offlineBuffer[offlineCount].status) - 1);
+    offlineBuffer[offlineCount].status[sizeof(offlineBuffer[offlineCount].status) - 1] = '\0';
+    strncpy(offlineBuffer[offlineCount].issue, issueStr, sizeof(offlineBuffer[offlineCount].issue) - 1);
+    offlineBuffer[offlineCount].issue[sizeof(offlineBuffer[offlineCount].issue) - 1] = '\0';
+    offlineBuffer[offlineCount].timestamp = (unsigned long)(millis() / 1000);
+    offlineCount++;
+    Serial.printf("[OFFLINE] Da luu su co vao Flash/RAM buffer: %s (%s) [Tong: %d]\n", statusStr, issueStr, offlineCount);
+  }
+}
+
+void flushOfflineIncidents() {
+  if (!mqttClient.connected() || offlineCount == 0)
+    return;
+  Serial.printf("[OFFLINE] 🔄 Dang dong bo %d su co ngoai tuyen len Broker...\n", offlineCount);
+  for (int i = 0; i < offlineCount; i++) {
+    StaticJsonDocument<256> doc;
+    doc["station_id"] = "ST01";
+    doc["status"] = offlineBuffer[i].status;
+    doc["issue_type"] = offlineBuffer[i].issue;
+    doc["timestamp"] = offlineBuffer[i].timestamp;
+    doc["buffered"] = true; // Cờ đánh dấu bản tin đồng bộ bù
+    char buffer[256];
+    serializeJson(doc, buffer);
+    mqttClient.publish(TOPIC_STATUS, buffer, false);
+    Serial.printf("[OFFLINE-TX] %s\n", buffer);
+    delay(40);
+  }
+  offlineCount = 0;
+  Serial.println("[OFFLINE] ✅ Da dong bo hoan tat toan bo su co!");
+}
 
 
 // =============================================================================
@@ -101,16 +149,20 @@ const unsigned long DEBOUNCE_DELAY = 200; // 200ms chống nhiễu
 //  Đóng gói JSON theo Data Contract và publish lên topic status
 // =============================================================================
 void publishStatus(const char *statusStr, const char *issueStr) {
-  if (!mqttClient.connected())
+  if (!mqttClient.connected()) {
+    enqueueOfflineIncident(statusStr, issueStr);
     return;
+  }
 
   // Sử dụng StaticJsonDocument để tránh cấp phát bộ nhớ động
   StaticJsonDocument<256> doc;
   doc["station_id"] = "ST01";
   doc["status"] = statusStr;
   doc["issue_type"] = issueStr;
-  doc["timestamp"] =
-      (unsigned long)(millis() / 1000); // Giây kể từ khi khởi động
+  doc["timestamp"] = (unsigned long)(millis() / 1000); // Giây kể từ khi khởi động
+  if (currentTechnician.length() > 0) {
+    doc["technician"] = currentTechnician.c_str();
+  }
 
   char buffer[256];
   size_t len = serializeJson(doc, buffer);
@@ -166,7 +218,13 @@ void updateOutputs() {
     lcd.setCursor(0, 0);
     lcd.print("DA TIEP NHAN    ");
     lcd.setCursor(0, 1);
-    lcd.print("DANG BAO TRI... ");
+    if (currentTechnician.length() > 0) {
+      String line = "KT: " + currentTechnician;
+      while (line.length() < 16) line += " ";
+      lcd.print(line.substring(0, 16));
+    } else {
+      lcd.print("DANG BAO TRI... ");
+    }
     break;
   }
 }
@@ -182,6 +240,9 @@ void changeState(AndonState newState, const char *statusStr,
 
   previousState = currentState;
   currentState = newState;
+
+  // Bảo toàn trạng thái vào NVS Flash để khôi phục khi mất điện
+  preferences.putInt("fsm_state", (int)currentState);
 
   Serial.printf("[FSM] %d -> %d\n", previousState, currentState);
 
@@ -205,6 +266,7 @@ void onMqttMessage(char *topic, byte *payload, unsigned int length) {
 
   const char *cmd = doc["command"].as<const char *>();
   const char *stationId = doc["station_id"].as<const char *>();
+  const char *tech = doc["technician"].as<const char *>();
 
   // Kiểm tra đúng trạm ST01
   if (!cmd || !stationId || strcmp(stationId, "ST01") != 0) {
@@ -217,16 +279,22 @@ void onMqttMessage(char *topic, byte *payload, unsigned int length) {
   // Xử lý lệnh ACKNOWLEDGE: chỉ khi đang ở WARNING hoặc EMERGENCY
   if (strcmp(cmd, "ACKNOWLEDGE") == 0) {
     if (currentState == WARNING || currentState == EMERGENCY) {
+      if (tech && strlen(tech) > 0) {
+        currentTechnician = String(tech);
+      } else {
+        currentTechnician = "KT. VIEN";
+      }
       changeState(ACKNOWLEDGED, "ACKNOWLEDGED", "IN_REPAIR");
-      Serial.println("[FSM] -> ACKNOWLEDGED: Coi tat, LED Vang sang dung");
+      Serial.printf("[FSM] -> ACKNOWLEDGED boi: %s (Coi tat, LED Vang sang dung)\n", currentTechnician.c_str());
     } else {
       Serial.println("[FSM] Bo qua ACK: khong o trang thai canh bao/khan cap");
     }
   }
   // Xử lý lệnh RESET: đưa về NORMAL từ bất kỳ trạng thái nào
   else if (strcmp(cmd, "RESET") == 0) {
+    currentTechnician = "";
     changeState(NORMAL, "NORMAL", "NONE");
-    Serial.println("[FSM] -> NORMAL: He thong da reset");
+    Serial.println("[FSM] -> NORMAL: He thong da reset hoan tat");
   }
 }
 
@@ -264,12 +332,18 @@ bool reconnectMQTT() {
 
   Serial.printf("[MQTT] Dang ket noi voi ID: %s...\n", clientId.c_str());
 
-  if (mqttClient.connect(clientId.c_str())) {
-    Serial.println("[MQTT] Da ket noi broker thanh cong!");
+  // Di chúc LWT (Last Will and Testament): Thông báo tức thì khi phần cứng mất nguồn / mất kết nối
+  const char *lwtPayload = "{\"station_id\":\"ST01\",\"status\":\"OFFLINE\",\"issue_type\":\"HARDWARE_DISCONNECTED\",\"timestamp\":0}";
+
+  if (mqttClient.connect(clientId.c_str(), TOPIC_STATUS, 1, true, lwtPayload)) {
+    Serial.println("[MQTT] Da ket noi broker thanh cong (da dang ky LWT)!");
 
     // Subscribe vào topic nhận lệnh từ Web Dashboard
     mqttClient.subscribe(TOPIC_COMMAND, 0);
     Serial.printf("[MQTT] Subscribed: %s\n", TOPIC_COMMAND);
+
+    // Đồng bộ ngay các bản tin sự cố đã lưu trong bộ đệm khi mất mạng
+    flushOfflineIncidents();
 
     // Gửi trạng thái hiện tại ngay sau khi kết nối
     const char *statusStr = "NORMAL";
@@ -445,8 +519,18 @@ void setup() {
   mqttClient.setCallback(onMqttMessage);
   mqttClient.setBufferSize(512); // Tăng buffer cho JSON payload
 
-  // --- Đặt trạng thái ban đầu ---
-  currentState = NORMAL;
+  // --- Khởi tạo bộ nhớ NVS (Preferences) & Khôi phục sự cố sau cúp điện ---
+  preferences.begin("andon", false);
+  int savedState = preferences.getInt("fsm_state", NORMAL);
+  if (savedState == EMERGENCY) {
+    currentState = EMERGENCY;
+    Serial.println("[NVS] ⚠️ Phat hien su co chua giai quyet: Khoi phuc EMERGENCY sau mat dien!");
+  } else if (savedState == WARNING) {
+    currentState = WARNING;
+    Serial.println("[NVS] ⚠️ Phat hien su co chua giai quyet: Khoi phuc WARNING sau mat dien!");
+  } else {
+    currentState = NORMAL;
+  }
   updateOutputs();
 
   Serial.println("[SETUP] He thong san sang!\n");
