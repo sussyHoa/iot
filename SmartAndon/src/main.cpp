@@ -17,12 +17,12 @@
  */
 
 #include <Arduino.h>
-#include <ArduinoJson.h>
-#include <LiquidCrystal_I2C.h>
-#include <Preferences.h>
-#include <PubSubClient.h>
 #include <WiFi.h>
+#include <PubSubClient.h>
 #include <Wire.h>
+#include <LiquidCrystal_I2C.h>
+#include <ArduinoJson.h>
+#include <Preferences.h>
 #include <string.h>
 
 // =============================================================================
@@ -59,7 +59,7 @@ const int BUZZER = 13;
 // =============================================================================
 LiquidCrystal_I2C lcd(0x27, 16, 2); // LCD I2C, địa chỉ 0x27, 16 cột x 2 hàng
 WiFiClient espClient;
-PubSubClient mqttClient;
+PubSubClient mqttClient(espClient);
 
 // Đối tượng lưu trữ NVS bộ nhớ Flash
 Preferences preferences;
@@ -514,7 +514,6 @@ void setup() {
   setupWiFi();
 
   // --- Cấu hình MQTT ---
-  mqttClient.setClient(espClient);
   mqttClient.setServer(MQTT_BROKER, MQTT_PORT);
   mqttClient.setCallback(onMqttMessage);
   mqttClient.setBufferSize(512); // Tăng buffer cho JSON payload

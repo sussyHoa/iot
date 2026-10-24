@@ -13,6 +13,8 @@ CompileFlags:
     - -isystemC:/Users/THAI HOA/.platformio/packages/toolchain-xtensa-esp32/xtensa-esp32-elf/sys-include
     - -isystemC:/Users/THAI HOA/.platformio/packages/toolchain-xtensa-esp32/xtensa-esp32-elf/include
     - -isystemC:/Users/THAI HOA/.platformio/packages/framework-arduinoespressif32/tools/sdk/esp32/include/lwip/port/esp32/include
+    - -isystemC:/Users/THAI HOA/.platformio/packages/framework-arduinoespressif32/libraries/Preferences/src
+    - -isystemC:/Users/THAI HOA/.platformio/packages/framework-arduinoespressif32/libraries/WiFi/src
     - -Wno-unknown-argument
 
 Diagnostics:
