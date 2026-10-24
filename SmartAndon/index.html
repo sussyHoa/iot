@@ -711,15 +711,43 @@
 
     .btn__icon { font-size: 1.25rem; }
 
-    .control-hint {
-      margin-top: 14px;
-      font-size: 0.74rem;
-      color: var(--text-muted);
-      line-height: 1.5;
-      padding: 10px 12px;
-      background: rgba(255, 255, 255, 0.02);
+    /* Industrial Interlock Telemetry Strip */
+    .station-interlock-strip {
+      margin-top: 16px;
+      padding: 10px 14px;
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid rgba(148, 163, 184, 0.14);
       border-radius: 8px;
-      border-left: 2px solid var(--clr-accent);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.72rem;
+    }
+
+    .interlock-indicator {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      color: #38bdf8;
+      letter-spacing: 0.8px;
+    }
+
+    .interlock-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #38bdf8;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.8);
+      animation: pulse-dot 2s infinite;
+    }
+
+    .interlock-protocol {
+      color: var(--text-muted);
+      font-size: 0.68rem;
+      letter-spacing: 0.5px;
     }
 
     /* ===================================================================
@@ -992,15 +1020,19 @@
       <div class="header__badges">
         <div class="badge-tag badge-tag--huit">
           <span class="dot"></span>
-          Khoa CNTT - HUIT | IoT Capstone Project
+          SMART FACTORY LAB • LINE 01
         </div>
         <div class="badge-tag">
           <span class="dot"></span>
-          Smart Andon System v2.0
+          SCADA WORKCELL ST01
+        </div>
+        <div class="badge-tag" style="background: rgba(56, 189, 248, 0.1); border-color: rgba(56, 189, 248, 0.3); color: #38bdf8;">
+          <span class="dot" style="background: #38bdf8;"></span>
+          CENTRAL DISPATCH ACTIVE
         </div>
       </div>
-      <h1>Industrial Monitoring & Lean Analytics</h1>
-      <p class="header__sub">Hệ thống Giám sát Dây chuyền Sản xuất Thông minh — Line 1 (Trạm ST01)</p>
+      <h1>SMART ANDON SCADA SYSTEM</h1>
+      <p class="header__sub">Hệ thống Giám sát & Quản trị Dừng chuyền Sản xuất Thời gian thực — Trạm ST01 (Line 1)</p>
     </header>
 
     <!-- ===== MQTT CONNECTION STATUS BAR ===== -->
@@ -1012,7 +1044,7 @@
       <div class="conn-bar__right">
         <span id="hw-status-badge" class="hw-badge hw-online">⚡ ESP32: ONLINE</span>
         <div class="conn-bar__broker">
-          broker.hivemq.com:8884/mqtt
+          WSS: broker.hivemq.com:8884/mqtt
         </div>
       </div>
     </div>
@@ -1036,8 +1068,8 @@
            =============================================================== -->
       <section id="station-card" class="card station-hero-card" data-status="OFFLINE">
         <div class="card__header">
-          <div class="card__title">Trạng thái trạm sản xuất</div>
-          <span class="card__badge-sub">EDGE HARDWARE (ESP32 FSM)</span>
+          <div class="card__title">Trạng thái trạm sản xuất (Workcell ST01)</div>
+          <span class="card__badge-sub">EDGE FSM TELEMETRY</span>
         </div>
         <div class="station-inner">
           <div class="station-left">
@@ -1047,21 +1079,21 @@
               </div>
             </div>
             <div class="station-details">
-              <span class="station-details__tag">LINE 1 / STATION 1 (ST01)</span>
+              <span class="station-details__tag">LINE 01 / WORKCELL ST01 / ZONE A</span>
               <div id="status-text" class="station-details__title" style="color: var(--clr-offline);">
                 CHỜ TÍN HIỆU TỪ TRẠM...
               </div>
               <div id="issue-text" class="station-details__issue">
-                <span>Trạng thái sự cố:</span> <strong>Đang kết nối</strong>
+                <span>Chế độ giám sát:</span> <strong>Đang kết nối Broker</strong>
               </div>
               <div id="update-time" class="station-details__time">
-                Cập nhật lần cuối: —
+                Đồng bộ lần cuối: —
               </div>
             </div>
           </div>
           <div class="station-right">
             <div class="live-timer-container">
-              <div class="live-timer-container__label">Thời gian ngừng chuyền (Downtime Live)</div>
+              <div class="live-timer-container__label">Downtime Tích Lũy Sự Cố (Live)</div>
               <div id="live-timer" class="live-timer">
                 <span class="timer-dot"></span>
                 <span id="live-timer-value">00:00</span>
@@ -1072,54 +1104,43 @@
       </section>
 
       <!-- ===============================================================
-           KHỐI 2: ĐIỀU KHIỂN TÁC VỤ TỪ XA (INTERLOCKS)
+           KHỐI 2: ĐIỀU KHIỂN TÁC VỤ & BẢO TRÌ (SCADA INTERLOCKS)
            =============================================================== -->
       <section class="card control-card">
         <div>
           <div class="card__header">
-            <div class="card__title">Điều khiển 2 chiều & Phân công</div>
-            <span class="card__badge-sub">TOPIC COMMAND</span>
+            <div class="card__title">Điều phối sự cố & Can thiệp từ xa</div>
+            <span class="card__badge-sub">DISPATCH OVERRIDE</span>
           </div>
 
           <div class="form-group">
-            <label class="form-label" for="tech-select">👨‍🔧 Kỹ thuật viên tiếp nhận (ACK):</label>
+            <label class="form-label" for="tech-select">Kỹ thuật viên điều động (ACK Attribution):</label>
             <select id="tech-select" class="form-select">
-              <option value="Nguyễn Văn A (Cơ khí)">Nguyễn Văn A (Cơ khí)</option>
-              <option value="Trần Thị B (Tự động hóa)">Trần Thị B (Tự động hóa)</option>
-              <option value="Lê Văn C (Bảo trì cơ điện)">Lê Văn C (Bảo trì cơ điện)</option>
-              <option value="Quản đốc trực ban">Quản đốc trực ban</option>
+              <option value="Nguyễn Văn A (Cơ khí)">Nguyễn Văn A — KTV Cơ khí</option>
+              <option value="Trần Thị B (Tự động hóa)">Trần Thị B — KTV Tự động hóa</option>
+              <option value="Lê Văn C (Bảo trì cơ điện)">Lê Văn C — KTV Cơ điện</option>
+              <option value="Quản đốc trực ban">Quản đốc trực ca</option>
             </select>
           </div>
 
           <div class="control-buttons">
             <button id="btn-ack" class="btn btn--ack" onclick="handleAckClick()" disabled>
               <span class="btn__icon">🔔</span>
-              Tiếp nhận sự cố (ACK)
+              Tiếp nhận sự cố (ACKNOWLEDGE)
             </button>
             <button id="btn-reset" class="btn btn--reset" onclick="openResetModal()" disabled>
               <span class="btn__icon">🔄</span>
-              Hoàn tất khắc phục (RESET)
+              Khôi phục dây chuyền (RESTORE LINE)
             </button>
           </div>
-
-          <!-- Test Mode Simulation Toolbar -->
-          <div style="margin-top: 14px; padding: 12px 14px; background: rgba(255, 255, 255, 0.03); border-radius: 10px; border: 1px dashed rgba(148, 163, 184, 0.25);">
-            <div style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted); margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between;">
-              <span>🧪 Thử nghiệm giả lập (Không cần phần cứng)</span>
-              <span style="font-size: 0.68rem; color: #38bdf8; font-family:'JetBrains Mono',monospace;">SIMULATION</span>
-            </div>
-            <div style="display: flex; gap: 8px;">
-              <button class="btn-sm" style="flex: 1; justify-content: center; background: rgba(239, 68, 68, 0.15); border-color: rgba(239, 68, 68, 0.4); color: var(--clr-emergency);" onclick="simulateIncident('EMERGENCY', 'MACHINE_FAIL')">
-                🚨 Báo lỗi máy
-              </button>
-              <button class="btn-sm" style="flex: 1; justify-content: center; background: rgba(245, 158, 11, 0.15); border-color: rgba(245, 158, 11, 0.4); color: var(--clr-warning);" onclick="simulateIncident('WARNING', 'MATERIAL_LOW')">
-                ⚠️ Báo thiếu liệu
-              </button>
-            </div>
-          </div>
         </div>
-        <div class="control-hint">
-          🛡️ <strong>Cơ chế khóa liên động (Interlock) & Smart 4.0</strong>: Nút ACK ghi nhận định danh Kỹ thuật viên tiếp nhận. Nút RESET chỉ mở khi có sự cố đang xử lý và yêu cầu phân loại nguyên nhân gốc (Root Cause).
+
+        <div class="station-interlock-strip">
+          <div class="interlock-indicator">
+            <span class="interlock-dot"></span>
+            <span>SAFETY INTERLOCK: ARMED</span>
+          </div>
+          <div class="interlock-protocol">WORKCELL ST01 • DISPATCH READY</div>
         </div>
       </section>
 
@@ -1128,37 +1149,37 @@
            =============================================================== -->
       <section class="card kpi-card">
         <div class="card__header">
-          <div class="card__title">Chỉ số Lean Manufacturing (Database Persistence)</div>
-          <span class="card__badge-sub">SQLITE: andon_history.db</span>
+          <div class="card__title">Chỉ số Hiệu suất Vận hành (Lean & OEE Telemetry)</div>
+          <span class="card__badge-sub">SQLITE DATA PERSISTENCE</span>
         </div>
         <div class="metrics-grid">
           <div class="metric-box">
             <span class="metric-box__icon">⏱️</span>
-            <div class="metric-box__label">MTTA gần nhất</div>
+            <div class="metric-box__label">MTTA Gần Nhất</div>
             <div id="kpi-mtta" class="metric-box__value">—</div>
-            <div class="metric-box__unit">Thời gian phản hồi</div>
+            <div class="metric-box__unit">Thời gian tiếp nhận</div>
           </div>
           <div class="metric-box">
             <span class="metric-box__icon">⏸️</span>
-            <div class="metric-box__label">Downtime sự cố</div>
+            <div class="metric-box__label">Downtime Sự Cố</div>
             <div id="kpi-downtime" class="metric-box__value">—</div>
-            <div class="metric-box__unit">Thời gian ngừng máy</div>
+            <div class="metric-box__unit">Thời gian dừng máy</div>
           </div>
           <div class="metric-box">
             <span class="metric-box__icon">🔧</span>
-            <div class="metric-box__label">MTTR trung bình</div>
+            <div class="metric-box__label">MTTR Trung Bình</div>
             <div id="kpi-mttr" class="metric-box__value">—</div>
-            <div class="metric-box__unit">Khắc phục TB từ DB</div>
+            <div class="metric-box__unit">Khắc phục trung bình</div>
           </div>
           <div class="metric-box">
             <span class="metric-box__icon">📈</span>
-            <div class="metric-box__label">Tỷ lệ khả dụng</div>
+            <div class="metric-box__label">Tỷ Lệ Khả Dụng</div>
             <div id="kpi-availability" class="metric-box__value" style="color: var(--clr-normal);">100%</div>
-            <div class="metric-box__unit">OEE Availability</div>
+            <div class="metric-box__unit">OEE Availability Rate</div>
           </div>
           <div class="metric-box">
             <span class="metric-box__icon">📊</span>
-            <div class="metric-box__label">Tổng sự cố</div>
+            <div class="metric-box__label">Tổng Sự Cố</div>
             <div id="kpi-total" class="metric-box__value">0</div>
             <div class="metric-box__unit">Bản ghi trong CSDL</div>
           </div>
@@ -1170,8 +1191,8 @@
            =============================================================== -->
       <section class="card chart-card--bar">
         <div class="card__header">
-          <div class="card__title">Lịch sử Downtime qua các sự cố gần nhất</div>
-          <span class="card__badge-sub">BAR CHART (SECONDS)</span>
+          <div class="card__title">Phân tích Downtime sự cố gần nhất</div>
+          <span class="card__badge-sub">TIME-SERIES (SECONDS)</span>
         </div>
         <div class="chart-wrapper">
           <canvas id="downtimeBarChart"></canvas>
@@ -1183,8 +1204,8 @@
            =============================================================== -->
       <section class="card chart-card--doughnut">
         <div class="card__header">
-          <div class="card__title">Cơ cấu phân bố nguyên nhân lỗi</div>
-          <span class="card__badge-sub">DOUGHNUT CHART</span>
+          <div class="card__title">Cơ cấu phân loại sự cố (Pareto RCA)</div>
+          <span class="card__badge-sub">INCIDENT DISTRIBUTION</span>
         </div>
         <div class="chart-wrapper">
           <canvas id="issueDoughnutChart"></canvas>
@@ -1196,22 +1217,22 @@
            =============================================================== -->
       <section class="card table-card">
         <div class="card__header">
-          <div class="card__title">Bảng nhật ký sự cố chi tiết</div>
+          <div class="card__title">Nhật ký sự cố & Khắc phục (Incident Audit Trail)</div>
           <div style="display: flex; align-items: center; gap: 8px;">
             <button class="btn-sm" onclick="exportToCSV()">📥 Xuất Báo Cáo CSV</button>
-            <span class="card__badge-sub">LƯU TRỮ VĨNH VIỄN</span>
+            <span class="card__badge-sub">SQLITE LOG</span>
           </div>
         </div>
         <div class="history-table-wrapper">
           <table class="history-table">
             <thead>
               <tr>
-                <th>#</th>
+                <th>Mã #</th>
                 <th>Thời điểm</th>
                 <th>Mức độ</th>
-                <th>Loại sự cố</th>
+                <th>Phân loại</th>
                 <th>Kỹ thuật viên</th>
-                <th>Nguyên nhân gốc</th>
+                <th>Mã nguyên nhân (RCA)</th>
                 <th>MTTA</th>
                 <th>Downtime</th>
                 <th>Trạng thái</th>
@@ -1219,7 +1240,7 @@
             </thead>
             <tbody id="history-body">
               <tr>
-                <td colspan="9" class="history-empty">Chưa ghi nhận sự cố nào trong CSDL</td>
+                <td colspan="9" class="history-empty">Chưa có bản ghi sự cố trong CSDL</td>
               </tr>
             </tbody>
           </table>
@@ -1231,11 +1252,11 @@
            =============================================================== -->
       <section class="card log-card">
         <div class="card__header">
-          <div class="card__title">Nhật ký sự kiện thời gian thực</div>
-          <span class="card__badge-sub">MQTT PACKETS</span>
+          <div class="card__title">Luồng gói tin truyền thông (SCADA Event Stream)</div>
+          <span class="card__badge-sub">MQTT TELEMETRY</span>
         </div>
         <ul id="event-log" class="log-list">
-          <li class="history-empty">Đang lắng nghe gói tin MQTT từ trạm ST01 và Backend...</li>
+          <li class="history-empty">Đang kết nối luồng telemetry từ trạm ST01 và Backend...</li>
         </ul>
       </section>
 
@@ -1245,27 +1266,27 @@
     <div id="reset-modal" class="modal-overlay">
       <div class="modal-box">
         <div class="modal-header">
-          <h3 class="modal-title">🔧 Hoàn tất khắc phục sự cố</h3>
+          <h3 class="modal-title">Khôi phục vận hành & Ghi nhận RCA</h3>
           <button class="modal-close" onclick="closeResetModal()">&times;</button>
         </div>
-        <p style="font-size: 0.86rem; color: var(--text-secondary); margin-bottom: 16px;">
-          Vui lòng chọn <strong>Nguyên nhân gốc (Root Cause Code)</strong> để lưu vào CSDL và hệ sinh thái Lean Analytics:
+        <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 16px;">
+          Xác nhận đóng sự cố. Chọn mã phân loại nguyên nhân gốc (Root Cause Code) để lưu trữ hồ sơ bảo trì:
         </p>
         <div class="form-group">
-          <label class="form-label" for="reason-select">Mã phân loại nguyên nhân sự cố:</label>
+          <label class="form-label" for="reason-select">Mã nguyên nhân sự cố (Root Cause Code):</label>
           <select id="reason-select" class="form-select">
-            <option value="M01 - Kẹt cơ khí / Gãy dao cụ">M01 - Kẹt cơ khí / Gãy dao cụ</option>
-            <option value="M02 - Động cơ quá tải / Quá nhiệt">M02 - Động cơ quá tải / Quá nhiệt</option>
-            <option value="E01 - Cảm biến quang bị bẩn / Sai vị trí">E01 - Cảm biến quang bị bẩn / Sai vị trí</option>
-            <option value="E02 - Chập nguồn / Đứt cáp tín hiệu">E02 - Chập nguồn / Đứt cáp tín hiệu</option>
-            <option value="S01 - Hết phôi / Chờ tiếp liệu">S01 - Hết phôi / Chờ tiếp liệu</option>
-            <option value="O01 - Thao tác công nhân chưa chuẩn">O01 - Thao tác công nhân chưa chuẩn</option>
+            <option value="M01 - Kẹt cơ khí / Gãy dao cụ">M01 — Kẹt cơ khí / Gãy dao cụ</option>
+            <option value="M02 - Động cơ quá tải / Quá nhiệt">M02 — Động cơ quá tải / Quá nhiệt</option>
+            <option value="E01 - Cảm biến quang bị bẩn / Sai vị trí">E01 — Cảm biến quang bị bẩn / Sai vị trí</option>
+            <option value="E02 - Chập nguồn / Đứt cáp tín hiệu">E02 — Chập nguồn / Đứt cáp tín hiệu</option>
+            <option value="S01 - Hết phôi / Chờ tiếp liệu">S01 — Hết phôi / Chờ tiếp liệu</option>
+            <option value="O01 - Thao tác công nhân chưa chuẩn">O01 — Thao tác công nhân chưa chuẩn</option>
           </select>
         </div>
         <div class="modal-actions">
-          <button class="btn-sm" style="background: rgba(255,255,255,0.06); border-color: var(--border-color); color: var(--text-secondary);" onclick="closeResetModal()">Hủy</button>
-          <button class="btn btn--reset" style="padding: 10px 20px; font-size: 0.84rem;" onclick="confirmReset()">
-            <span class="btn__icon">✅</span> Xác nhận & Reset Chuyền
+          <button class="btn-sm" style="background: rgba(255,255,255,0.06); border-color: var(--border-color); color: var(--text-secondary);" onclick="closeResetModal()">Hủy Bỏ</button>
+          <button class="btn btn--reset" style="padding: 10px 22px; font-size: 0.84rem;" onclick="confirmReset()">
+            <span class="btn__icon">✅</span> Xác Nhận Khôi Phục Chuyền
           </button>
         </div>
       </div>
@@ -1273,7 +1294,7 @@
 
     <!-- ===== FOOTER ===== -->
     <footer class="footer">
-      Smart Andon System v2.0 — Khoa CNTT - HUIT | MQTT.js Secure WebSocket Client | Chart.js Data Analytics Engine
+      SMART ANDON SCADA SYSTEM • LINE 01 / WORKCELL ST01 • HUIT SMART FACTORY LAB
     </footer>
 
   </div>
@@ -1652,7 +1673,7 @@
       sendCommand('ACKNOWLEDGE', '', tech);
       // Cập nhật giao diện Web ngay lập tức (Optimistic UI Update)
       updateStationStatus('ACKNOWLEDGED', 'IN_REPAIR');
-      addLogEntry('acknowledged', `🔧 [WEB] Đã tiếp nhận sự cố trạm ST01 | KTV: ${tech}`);
+      addLogEntry('acknowledged', `🔧 [DISPATCH] Tiếp nhận sự cố trạm ST01 | KTV: ${tech}`);
     }
 
     function openResetModal() {
@@ -1662,7 +1683,7 @@
         modal.classList.add('active');
       } else {
         // Dự phòng nếu DOM modal chưa sẵn sàng
-        if (confirm("Xác nhận hoàn tất khắc phục sự cố và Reset dây chuyền?")) {
+        if (confirm("Xác nhận hoàn tất khắc phục sự cố và khôi phục dây chuyền?")) {
           confirmReset();
         }
       }
@@ -1680,7 +1701,7 @@
       closeResetModal();
       // Cập nhật giao diện Web ngay lập tức về trạng thái bình thường
       updateStationStatus('NORMAL', 'NONE');
-      addLogEntry('normal', `✅ [WEB] Đã hoàn tất sửa chữa & Reset chuyền | Lý do: ${reason}`);
+      addLogEntry('normal', `✅ [RESTORE] Khôi phục vận hành chuyền | RCA: ${reason}`);
     }
 
     function dismissEscalation() {
@@ -1694,26 +1715,6 @@
         closeResetModal();
       }
     });
-
-    // Hàm giả lập sự cố trực tiếp trên Web (dành cho demo / kiểm tra)
-    function simulateIncident(severity, issueType) {
-      updateStationStatus(severity, issueType);
-      trackIncident(severity, issueType);
-
-      const payload = JSON.stringify({
-        station_id: 'ST01',
-        status: severity,
-        issue_type: issueType,
-        timestamp: Math.floor(Date.now() / 1000)
-      });
-
-      if (mqttClient && mqttClient.connected) {
-        mqttClient.publish(TOPIC_STATUS, payload, { qos: 0 });
-      }
-
-      const label = ISSUE_LABELS[issueType] || issueType;
-      addLogEntry(severity.toLowerCase(), `🧪 [TEST MODE] Giả lập sự cố trạm ST01: ${severity} | ${label}`);
-    }
 
     function sendCommand(command, reasonCode = '', technician = '') {
       if (!mqttClient || !mqttClient.connected) {
@@ -1733,9 +1734,9 @@
       try {
         mqttClient.publish(TOPIC_COMMAND, payload, { qos: 0 });
         const label = command === 'ACKNOWLEDGE'
-          ? `TIẾP NHẬN SỰ CỐ (ACK - KTV: ${technician || 'N/A'})`
-          : `HOÀN TẤT KHẮC PHỤC (RESET - Lý do: ${reasonCode || 'N/A'})`;
-        addLogEntry('cmd', `🎮 [LỆNH ĐIỀU KHIỂN] Đã gửi ${label} tới trạm ST01`);
+          ? `DISPATCH ACK (KTV: ${technician || 'N/A'})`
+          : `LINE RESTORE (RCA: ${reasonCode || 'N/A'})`;
+        addLogEntry('cmd', `⚡ [DISPATCH CMD] Lệnh ${label} -> Workcell ST01`);
       } catch (e) {
         addLogEntry('emergency', '❌ Lỗi gửi lệnh: ' + e.message);
       }
