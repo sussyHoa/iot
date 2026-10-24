@@ -973,8 +973,21 @@ def on_message(client, userdata, msg):
             return
 
         label = "TIẾP NHẬN SỰ CỐ" if command == "ACKNOWLEDGE" else "HOÀN TẤT BẢO TRÌ"
-        print(f"[{now_str}] 🎮 Lệnh từ Web: {label} ({command}) cho trạm {station_id} (KTV: {technician or 'N/A'}, Lý do: {reason_code or 'N/A'})")
         has_event = tracker.on_command(station_id, command, technician=technician, reason_code=reason_code)
+
+        # Đồng bộ trạng thái mới lên TOPIC_STATUS để Web Dashboard luôn cập nhật mượt mà
+        if has_event and mqtt_client_ref is not None and mqtt_client_ref.is_connected():
+            new_st = "ACKNOWLEDGED" if command == "ACKNOWLEDGE" else "NORMAL"
+            st_payload = {
+                "station_id": station_id,
+                "status": new_st,
+                "issue_type": "IN_REPAIR" if new_st == "ACKNOWLEDGED" else "NONE",
+                "technician": technician
+            }
+            try:
+                mqtt_client_ref.publish(TOPIC_STATUS, json.dumps(st_payload, ensure_ascii=False), qos=0)
+            except Exception as e:
+                print(f"[MQTT] ⚠️ Lỗi đồng bộ trạng thái: {e}")
 
     # Nếu có sự kiện mới -> publish analytics ngay lập tức
     if has_event:

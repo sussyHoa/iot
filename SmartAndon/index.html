@@ -1101,9 +1101,25 @@
               Hoàn tất khắc phục (RESET)
             </button>
           </div>
+
+          <!-- Test Mode Simulation Toolbar -->
+          <div style="margin-top: 14px; padding: 12px 14px; background: rgba(255, 255, 255, 0.03); border-radius: 10px; border: 1px dashed rgba(148, 163, 184, 0.25);">
+            <div style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; color: var(--text-muted); margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between;">
+              <span>🧪 Thử nghiệm giả lập (Không cần phần cứng)</span>
+              <span style="font-size: 0.68rem; color: #38bdf8; font-family:'JetBrains Mono',monospace;">SIMULATION</span>
+            </div>
+            <div style="display: flex; gap: 8px;">
+              <button class="btn-sm" style="flex: 1; justify-content: center; background: rgba(239, 68, 68, 0.15); border-color: rgba(239, 68, 68, 0.4); color: var(--clr-emergency);" onclick="simulateIncident('EMERGENCY', 'MACHINE_FAIL')">
+                🚨 Báo lỗi máy
+              </button>
+              <button class="btn-sm" style="flex: 1; justify-content: center; background: rgba(245, 158, 11, 0.15); border-color: rgba(245, 158, 11, 0.4); color: var(--clr-warning);" onclick="simulateIncident('WARNING', 'MATERIAL_LOW')">
+                ⚠️ Báo thiếu liệu
+              </button>
+            </div>
+          </div>
         </div>
         <div class="control-hint">
-          🛡️ <strong>Cơ chế khóa liên động (Interlock) & Smart 4.0</strong>: Nút ACK ghi nhận định danh Kỹ thuật viên tiếp nhận. Nút RESET yêu cầu phân loại nguyên nhân gốc (Root Cause) để tối ưu Lean MTTR.
+          🛡️ <strong>Cơ chế khóa liên động (Interlock) & Smart 4.0</strong>: Nút ACK ghi nhận định danh Kỹ thuật viên tiếp nhận. Nút RESET chỉ mở khi có sự cố đang xử lý và yêu cầu phân loại nguyên nhân gốc (Root Cause).
         </div>
       </section>
 
@@ -1224,6 +1240,36 @@
       </section>
 
     </main>
+
+    <!-- Modal Phân tích nguyên nhân gốc khi RESET -->
+    <div id="reset-modal" class="modal-overlay">
+      <div class="modal-box">
+        <div class="modal-header">
+          <h3 class="modal-title">🔧 Hoàn tất khắc phục sự cố</h3>
+          <button class="modal-close" onclick="closeResetModal()">&times;</button>
+        </div>
+        <p style="font-size: 0.86rem; color: var(--text-secondary); margin-bottom: 16px;">
+          Vui lòng chọn <strong>Nguyên nhân gốc (Root Cause Code)</strong> để lưu vào CSDL và hệ sinh thái Lean Analytics:
+        </p>
+        <div class="form-group">
+          <label class="form-label" for="reason-select">Mã phân loại nguyên nhân sự cố:</label>
+          <select id="reason-select" class="form-select">
+            <option value="M01 - Kẹt cơ khí / Gãy dao cụ">M01 - Kẹt cơ khí / Gãy dao cụ</option>
+            <option value="M02 - Động cơ quá tải / Quá nhiệt">M02 - Động cơ quá tải / Quá nhiệt</option>
+            <option value="E01 - Cảm biến quang bị bẩn / Sai vị trí">E01 - Cảm biến quang bị bẩn / Sai vị trí</option>
+            <option value="E02 - Chập nguồn / Đứt cáp tín hiệu">E02 - Chập nguồn / Đứt cáp tín hiệu</option>
+            <option value="S01 - Hết phôi / Chờ tiếp liệu">S01 - Hết phôi / Chờ tiếp liệu</option>
+            <option value="O01 - Thao tác công nhân chưa chuẩn">O01 - Thao tác công nhân chưa chuẩn</option>
+          </select>
+        </div>
+        <div class="modal-actions">
+          <button class="btn-sm" style="background: rgba(255,255,255,0.06); border-color: var(--border-color); color: var(--text-secondary);" onclick="closeResetModal()">Hủy</button>
+          <button class="btn btn--reset" style="padding: 10px 20px; font-size: 0.84rem;" onclick="confirmReset()">
+            <span class="btn__icon">✅</span> Xác nhận & Reset Chuyền
+          </button>
+        </div>
+      </div>
+    </div>
 
     <!-- ===== FOOTER ===== -->
     <footer class="footer">
@@ -1602,27 +1648,71 @@
     // =================================================================
     function handleAckClick() {
       if ($btnAck.disabled) return;
-      const tech = $techSelect.value;
+      const tech = $techSelect ? $techSelect.value : 'KTV Trực Tiếp';
       sendCommand('ACKNOWLEDGE', '', tech);
+      // Cập nhật giao diện Web ngay lập tức (Optimistic UI Update)
+      updateStationStatus('ACKNOWLEDGED', 'IN_REPAIR');
+      addLogEntry('acknowledged', `🔧 [WEB] Đã tiếp nhận sự cố trạm ST01 | KTV: ${tech}`);
     }
 
     function openResetModal() {
-      if ($btnReset.disabled) return;
-      $resetModal.classList.add('active');
+      if ($btnReset && $btnReset.disabled) return;
+      const modal = document.getElementById('reset-modal');
+      if (modal) {
+        modal.classList.add('active');
+      } else {
+        // Dự phòng nếu DOM modal chưa sẵn sàng
+        if (confirm("Xác nhận hoàn tất khắc phục sự cố và Reset dây chuyền?")) {
+          confirmReset();
+        }
+      }
     }
 
     function closeResetModal() {
-      $resetModal.classList.remove('active');
+      const modal = document.getElementById('reset-modal');
+      if (modal) modal.classList.remove('active');
     }
 
     function confirmReset() {
-      const reason = $reasonSelect.value;
+      const reasonEl = document.getElementById('reason-select');
+      const reason = reasonEl ? reasonEl.value : 'M01 - Kẹt cơ khí / Gãy dao cụ';
       sendCommand('RESET', reason, '');
       closeResetModal();
+      // Cập nhật giao diện Web ngay lập tức về trạng thái bình thường
+      updateStationStatus('NORMAL', 'NONE');
+      addLogEntry('normal', `✅ [WEB] Đã hoàn tất sửa chữa & Reset chuyền | Lý do: ${reason}`);
     }
 
     function dismissEscalation() {
       $escalationBanner.style.display = 'none';
+    }
+
+    // Đóng modal khi bấm ra ngoài vùng hộp thoại
+    window.addEventListener('click', (e) => {
+      const modal = document.getElementById('reset-modal');
+      if (e.target === modal) {
+        closeResetModal();
+      }
+    });
+
+    // Hàm giả lập sự cố trực tiếp trên Web (dành cho demo / kiểm tra)
+    function simulateIncident(severity, issueType) {
+      updateStationStatus(severity, issueType);
+      trackIncident(severity, issueType);
+
+      const payload = JSON.stringify({
+        station_id: 'ST01',
+        status: severity,
+        issue_type: issueType,
+        timestamp: Math.floor(Date.now() / 1000)
+      });
+
+      if (mqttClient && mqttClient.connected) {
+        mqttClient.publish(TOPIC_STATUS, payload, { qos: 0 });
+      }
+
+      const label = ISSUE_LABELS[issueType] || issueType;
+      addLogEntry(severity.toLowerCase(), `🧪 [TEST MODE] Giả lập sự cố trạm ST01: ${severity} | ${label}`);
     }
 
     function sendCommand(command, reasonCode = '', technician = '') {
@@ -1907,35 +1997,5 @@
       connectMQTT();
     });
   </script>
-
-  <!-- Modal Phân tích nguyên nhân gốc khi RESET -->
-  <div id="reset-modal" class="modal-overlay">
-    <div class="modal-box">
-      <div class="modal-header">
-        <h3 class="modal-title">🔧 Hoàn tất khắc phục sự cố</h3>
-        <button class="modal-close" onclick="closeResetModal()">&times;</button>
-      </div>
-      <p style="font-size: 0.86rem; color: var(--text-secondary); margin-bottom: 16px;">
-        Vui lòng chọn <strong>Nguyên nhân gốc (Root Cause Code)</strong> để lưu vào CSDL và hệ sinh thái Lean Analytics:
-      </p>
-      <div class="form-group">
-        <label class="form-label" for="reason-select">Mã phân loại nguyên nhân sự cố:</label>
-        <select id="reason-select" class="form-select">
-          <option value="M01 - Kẹt cơ khí / Gãy dao cụ">M01 - Kẹt cơ khí / Gãy dao cụ</option>
-          <option value="M02 - Động cơ quá tải / Quá nhiệt">M02 - Động cơ quá tải / Quá nhiệt</option>
-          <option value="E01 - Cảm biến quang bị bẩn / Sai vị trí">E01 - Cảm biến quang bị bẩn / Sai vị trí</option>
-          <option value="E02 - Chập nguồn / Đứt cáp tín hiệu">E02 - Chập nguồn / Đứt cáp tín hiệu</option>
-          <option value="S01 - Hết phôi / Chờ tiếp liệu">S01 - Hết phôi / Chờ tiếp liệu</option>
-          <option value="O01 - Thao tác công nhân chưa chuẩn">O01 - Thao tác công nhân chưa chuẩn</option>
-        </select>
-      </div>
-      <div class="modal-actions">
-        <button class="btn-sm" style="background: rgba(255,255,255,0.06); border-color: var(--border-color); color: var(--text-secondary);" onclick="closeResetModal()">Hủy</button>
-        <button class="btn btn--reset" style="padding: 10px 20px; font-size: 0.84rem;" onclick="confirmReset()">
-          <span class="btn__icon">✅</span> Xác nhận & Reset Chuyền
-        </button>
-      </div>
-    </div>
-  </div>
 </body>
 </html>
