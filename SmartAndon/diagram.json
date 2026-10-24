@@ -13,57 +13,57 @@
     {
       "type": "wokwi-pushbutton",
       "id": "btn_fail",
-      "top": -80,
-      "left": 160,
+      "top": -40,
+      "left": 190,
       "attrs": { "color": "red", "label": "MACHINE FAIL" }
     },
     {
       "type": "wokwi-pushbutton",
       "id": "btn_mat",
-      "top": 10,
-      "left": 160,
+      "top": 60,
+      "left": 190,
       "attrs": { "color": "orange", "label": "LOW MATERIAL" }
     },
     {
       "type": "wokwi-pushbutton",
       "id": "btn_res",
-      "top": 100,
-      "left": 160,
+      "top": 160,
+      "left": 190,
       "attrs": { "color": "green", "label": "LOCAL RESET" }
     },
     {
       "type": "wokwi-led",
       "id": "led_red",
-      "top": -80,
-      "left": 300,
+      "top": -40,
+      "left": 330,
       "attrs": { "color": "red", "label": "EMERGENCY" }
     },
     {
       "type": "wokwi-led",
       "id": "led_yel",
-      "top": -30,
-      "left": 300,
+      "top": 60,
+      "left": 330,
       "attrs": { "color": "yellow", "label": "WARNING" }
     },
     {
       "type": "wokwi-led",
       "id": "led_grn",
-      "top": 20,
-      "left": 300,
+      "top": 160,
+      "left": 330,
       "attrs": { "color": "green", "label": "NORMAL" }
     },
     {
       "type": "wokwi-buzzer",
       "id": "bz",
-      "top": 100,
-      "left": 300,
+      "top": 240,
+      "left": 330,
       "attrs": {}
     },
     {
       "type": "wokwi-lcd1602",
       "id": "lcd",
-      "top": 200,
-      "left": 20,
+      "top": 310,
+      "left": -20,
       "attrs": { "pins": "i2c" }
     }
   ],

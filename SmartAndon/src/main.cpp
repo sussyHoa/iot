@@ -133,7 +133,7 @@ unsigned long lastBlinkTime = 0; // Thời điểm nhấp nháy LED lần cuối
 bool blinkState = false;         // Trạng thái bật/tắt LED nhấp nháy
 
 unsigned long lastStatusPublish = 0; // Thời điểm gửi status heartbeat lần cuối
-const unsigned long STATUS_INTERVAL = 10000; // Gửi heartbeat mỗi 10 giây
+const unsigned long STATUS_INTERVAL = 5000; // Gửi heartbeat mỗi 5 giây (phù hợp với tốc độ mô phỏng Wokwi)
 
 // Chu kỳ nhấp nháy: WARNING chậm hơn EMERGENCY
 const unsigned long BLINK_WARNING = 700; // 700ms cho WARNING (nhấp nháy nhẹ)
@@ -169,6 +169,58 @@ void publishStatus(const char *statusStr, const char *issueStr) {
   mqttClient.publish(TOPIC_STATUS, buffer, false); // QoS 0, không retain
 
   Serial.printf("[TX] %s\n", buffer);
+}
+
+// =============================================================================
+//  TIỆN ÍCH CHUYỂN ĐỔI TIẾNG VIỆT UTF-8 SANG ASCII KHÔNG DẤU CHO LCD 1602
+//  HD44780 LCD chỉ hỗ trợ bảng mã ASCII chuẩn. Hàm này loại bỏ dấu tiếng Việt,
+//  bỏ phần chức danh trong ngoặc đơn và chuẩn hóa vừa vặn 16 ký tự.
+// =============================================================================
+String formatTechForLcd(const String &raw) {
+  String s = raw;
+  // Bỏ phần chức vụ trong ngoặc hoặc gạch nối: "Nguyễn Văn A (Cơ khí)" -> "Nguyễn Văn A"
+  int idx = s.indexOf('(');
+  if (idx > 0) s = s.substring(0, idx);
+  idx = s.indexOf('-');
+  if (idx > 0) s = s.substring(0, idx);
+  s.trim();
+
+  // Bảng tra thay thế chuỗi UTF-8 tiếng Việt phổ biến
+  const char *vnUtf8[] = {
+    "à","á","ạ","ả","ã","â","ầ","ấ","ậ","ẩ","ẫ","ă","ằ","ắ","ặ","ẳ","ẵ",
+    "À","Á","Ạ","Ả","Ã","Â","Ầ","Ấ","Ậ","Ẩ","Ẫ","Ă","Ằ","Ắ","Ặ","Ẳ","Ẵ",
+    "è","é","ẹ","ẻ","ẽ","ê","ề","ế","ệ","ể","ễ",
+    "È","É","Ẹ","Ẻ","Ẽ","Ê","Ề","Ế","Ệ","Ể","Ễ",
+    "ì","í","ị","ỉ","ĩ",
+    "Ì","Í","Ị","Ỉ","Ĩ",
+    "ò","ó","ọ","ỏ","õ","ô","ồ","ố","ộ","ổ","ỗ","ơ","ờ","ớ","ợ","ở","ỡ",
+    "Ò","Ó","Ọ","Ỏ","Õ","Ô","Ồ","Ố","Ộ","Ổ","Ỗ","Ơ","Ờ","Ớ","Ợ","Ở","Ỡ",
+    "ù","ú","ụ","ủ","ũ","ư","ừ","ứ","ự","ử","ữ",
+    "Ù","Ú","Ụ","Ủ","Ũ","Ư","Ừ","Ứ","Ự","Ử","Ữ",
+    "ỳ","ý","ỵ","ỷ","ỹ",
+    "Ỳ","Ý","Ỵ","Ỷ","Ỹ",
+    "đ","Đ"
+  };
+  const char *asciiMap[] = {
+    "a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a","a",
+    "A","A","A","A","A","A","A","A","A","A","A","A","A","A","A","A","A",
+    "e","e","e","e","e","e","e","e","e","e","e",
+    "E","E","E","E","E","E","E","E","E","E","E",
+    "i","i","i","i","i",
+    "I","I","I","I","I",
+    "o","o","o","o","o","o","o","o","o","o","o","o","o","o","o","o","o",
+    "O","O","O","O","O","O","O","O","O","O","O","O","O","O","O","O","O",
+    "u","u","u","u","u","u","u","u","u","u","u",
+    "U","U","U","U","U","U","U","U","U","U","U",
+    "y","y","y","y","y",
+    "Y","Y","Y","Y","Y",
+    "d","D"
+  };
+  size_t count = sizeof(vnUtf8) / sizeof(vnUtf8[0]);
+  for (size_t i = 0; i < count; i++) {
+    s.replace(vnUtf8[i], asciiMap[i]);
+  }
+  return s;
 }
 
 // =============================================================================
@@ -219,7 +271,8 @@ void updateOutputs() {
     lcd.print("DA TIEP NHAN    ");
     lcd.setCursor(0, 1);
     if (currentTechnician.length() > 0) {
-      String line = "KT: " + currentTechnician;
+      String asciiTech = formatTechForLcd(currentTechnician);
+      String line = "KT: " + asciiTech;
       while (line.length() < 16) line += " ";
       lcd.print(line.substring(0, 16));
     } else {
@@ -335,7 +388,7 @@ bool reconnectMQTT() {
   // Di chúc LWT (Last Will and Testament): Thông báo tức thì khi phần cứng mất nguồn / mất kết nối
   const char *lwtPayload = "{\"station_id\":\"ST01\",\"status\":\"OFFLINE\",\"issue_type\":\"HARDWARE_DISCONNECTED\",\"timestamp\":0}";
 
-  if (mqttClient.connect(clientId.c_str(), TOPIC_STATUS, 1, true, lwtPayload)) {
+  if (mqttClient.connect(clientId.c_str(), TOPIC_STATUS, 1, false, lwtPayload)) {
     Serial.println("[MQTT] Da ket noi broker thanh cong (da dang ky LWT)!");
 
     // Subscribe vào topic nhận lệnh từ Web Dashboard
@@ -517,6 +570,8 @@ void setup() {
   mqttClient.setServer(MQTT_BROKER, MQTT_PORT);
   mqttClient.setCallback(onMqttMessage);
   mqttClient.setBufferSize(512); // Tăng buffer cho JSON payload
+  mqttClient.setKeepAlive(90);   // KeepAlive 90s chống timeout broker do Wokwi chạy ở 30-40% tốc độ thực
+  mqttClient.setSocketTimeout(15);
 
   // --- Khởi tạo bộ nhớ NVS (Preferences) & Khôi phục sự cố sau cúp điện ---
   preferences.begin("andon", false);
