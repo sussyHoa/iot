@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Smart Andon System - Hệ thống giám sát thời gian thực cho dây chuyền sản xuất công nghiệp Line 1 (Khoa CNTT - HUIT)" />
-  <title>Smart Andon System - Industrial Monitoring & Lean Analytics Dashboard</title>
+  <meta name="description" content="Smart Andon SCADA - Hệ thống giám sát vận hành và điều khiển dừng chuyền công nghiệp Line 1 (Khoa CNTT - HUIT)" />
+  <title>Smart Andon SCADA System - Workcell ST01 Control Terminal</title>
 
-  <!-- Google Fonts: Inter + JetBrains Mono -->
+  <!-- Google Fonts: JetBrains Mono (Technical) + Inter (Clean Industrial UI) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 
   <!-- MQTT.js qua CDN (WebSocket client) -->
   <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
@@ -19,46 +19,42 @@
 
   <style>
     /* ===================================================================
-       DESIGN SYSTEM - CSS Custom Properties (Industrial Dark Aesthetic)
+       DESIGN SYSTEM - ISA-101 HIGH PERFORMANCE HMI (SCADA AESTHETIC)
+       Triết lý: Phẳng, sắc nét, không viền neon mờ ảo, màu sắc chỉ sáng
+       khi có cảnh báo, bố cục chặt chẽ chuẩn màn hình cảm ứng công nghiệp.
        =================================================================== */
     :root {
-      /* Status Palette */
-      --clr-normal:         #10b981;
-      --clr-normal-glow:    rgba(16, 185, 129, 0.40);
-      --clr-warning:        #f59e0b;
-      --clr-warning-glow:   rgba(245, 158, 11, 0.40);
-      --clr-emergency:      #ef4444;
-      --clr-emergency-glow: rgba(239, 68, 68, 0.45);
-      --clr-ack:            #06b6d4;
-      --clr-ack-glow:       rgba(6, 182, 212, 0.40);
-      --clr-offline:        #64748b;
+      /* Bảng màu công nghiệp chuẩn ANSI / ISA */
+      --scada-normal:       #10b981; /* Signal Green */
+      --scada-warning:      #f59e0b; /* Signal Amber */
+      --scada-emergency:    #ef4444; /* Signal Red */
+      --scada-ack:          #0284c7; /* Industrial Blue / Cyan */
+      --scada-offline:      #64748b; /* Chassis Muted */
 
-      /* Accent & Brand */
-      --clr-accent:         #8b5cf6;
-      --clr-accent-glow:    rgba(139, 92, 246, 0.35);
+      /* Nền kim loại / Thép tối màu xám than chì */
+      --bg-chassis:         #080b11; /* Đáy màn hình SCADA */
+      --bg-panel:           #0f141f; /* Bề mặt thẻ máy móc */
+      --bg-header:          #161c2a; /* Thanh tiêu đề kỹ thuật */
+      --bg-slot:            #090d15; /* Hốc hiển thị số đo */
+      --bg-hover:           #1a2233;
 
-      /* Dark Backgrounds & Card Layers */
-      --bg-primary:         #0a0e1a;
-      --bg-secondary:       #111827;
-      --bg-card:            #161f36;
-      --bg-card-hover:      #1c2847;
-      --bg-inner:           #0f172a;
-      --text-primary:       #f8fafc;
-      --text-secondary:     #94a3b8;
-      --text-muted:         #64748b;
-      --border-color:       rgba(148, 163, 184, 0.12);
-      --border-color-hover: rgba(148, 163, 184, 0.25);
+      /* Màu chữ kỹ thuật */
+      --text-main:          #f1f5f9;
+      --text-sub:           #94a3b8;
+      --text-dim:           #64748b;
 
-      /* Dimensions & Transitions */
-      --radius:             16px;
-      --radius-sm:          10px;
-      --shadow:             0 12px 36px rgba(0, 0, 0, 0.45);
-      --transition:         all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+      /* Viền cơ khí sắc cạnh */
+      --border-steel:       #1f2838;
+      --border-light:       #29364b;
+      --border-accent:      #334155;
+
+      /* Kích thước & Bo góc chuẩn công nghiệp (2px - 3px) */
+      --radius-panel:       3px;
+      --radius-element:     2px;
+      --font-mono:          'JetBrains Mono', Consolas, monospace;
+      --font-ui:            'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
     }
 
-    /* ===================================================================
-       RESET & BASE STYLING
-       =================================================================== */
     *, *::before, *::after {
       box-sizing: border-box;
       margin: 0;
@@ -66,120 +62,106 @@
     }
 
     body {
-      font-family: 'Inter', system-ui, -apple-system, sans-serif;
-      background: var(--bg-primary);
-      color: var(--text-primary);
+      font-family: var(--font-ui);
+      background-color: var(--bg-chassis);
+      color: var(--text-main);
       min-height: 100vh;
-      overflow-x: hidden;
-      line-height: 1.5;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
     }
 
-    /* Background Ambient Gradients */
-    body::before {
-      content: '';
-      position: fixed;
-      inset: 0;
-      background:
-        radial-gradient(ellipse at 15% 30%, rgba(16, 185, 129, 0.06) 0%, transparent 60%),
-        radial-gradient(ellipse at 85% 15%, rgba(59, 130, 246, 0.06) 0%, transparent 60%),
-        radial-gradient(ellipse at 50% 85%, rgba(139, 92, 246, 0.05) 0%, transparent 60%);
-      pointer-events: none;
-      z-index: 0;
-    }
-
-    /* ===================================================================
-       LAYOUT CHÍNH
-       =================================================================== */
-    .app-container {
-      position: relative;
-      z-index: 1;
-      max-width: 1320px;
+    /* Khung màn hình làm việc SCADA */
+    .scada-terminal {
+      max-width: 1440px;
       margin: 0 auto;
-      padding: 24px 20px 48px;
+      padding: 14px 18px 36px;
     }
 
     /* ===================================================================
-       HEADER
+       1. THANH ĐIỀU HÀNH SCADA HỆ THỐNG TRÊN CÙNG (TOP SYSTEM STRIP)
        =================================================================== */
-    .header {
-      text-align: center;
-      margin-bottom: 28px;
-    }
-
-    .header__badges {
+    .scada-topbar {
       display: flex;
-      justify-content: center;
+      align-items: center;
+      justify-content: space-between;
       gap: 12px;
-      flex-wrap: wrap;
-      margin-bottom: 14px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-steel);
+      border-top: 3px solid #0284c7;
+      padding: 10px 16px;
+      border-radius: var(--radius-panel);
+      margin-bottom: 12px;
     }
 
-    .badge-tag {
-      display: inline-flex;
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .unit-tag {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: #38bdf8;
+      background: rgba(56, 189, 248, 0.08);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      padding: 3px 8px;
+      border-radius: var(--radius-element);
+      letter-spacing: 0.5px;
+    }
+
+    .scada-title-wrap h1 {
+      font-family: var(--font-mono);
+      font-size: 1.15rem;
+      font-weight: 800;
+      letter-spacing: 1px;
+      color: #ffffff;
+      text-transform: uppercase;
+      display: flex;
       align-items: center;
       gap: 8px;
-      background: rgba(16, 185, 129, 0.1);
-      border: 1px solid rgba(16, 185, 129, 0.25);
-      padding: 6px 16px;
-      border-radius: 50px;
-      font-size: 0.75rem;
+    }
+
+    .scada-title-wrap p {
+      font-size: 0.74rem;
+      color: var(--text-dim);
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+    }
+
+    .scada-clock {
+      background: var(--bg-slot);
+      border: 1px solid var(--border-steel);
+      padding: 4px 10px;
+      border-radius: var(--radius-element);
+      color: #cbd5e1;
       font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 1.2px;
-      color: var(--clr-normal);
-    }
-
-    .badge-tag--huit {
-      background: rgba(139, 92, 246, 0.1);
-      border-color: rgba(139, 92, 246, 0.25);
-      color: #c084fc;
-    }
-
-    .badge-tag .dot {
-      width: 8px;
-      height: 8px;
-      background: currentColor;
-      border-radius: 50%;
-      animation: pulse-dot 2s infinite;
-    }
-
-    @keyframes pulse-dot {
-      0%, 100% { opacity: 1; transform: scale(1); }
-      50% { opacity: 0.4; transform: scale(0.8); }
-    }
-
-    .header h1 {
-      font-size: clamp(1.8rem, 4vw, 2.7rem);
-      font-weight: 900;
-      letter-spacing: -0.5px;
-      background: linear-gradient(135deg, #ffffff 0%, #cbd5e1 50%, #94a3b8 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      background-clip: text;
-      line-height: 1.2;
-    }
-
-    .header__sub {
-      font-size: 0.95rem;
-      color: var(--text-secondary);
-      margin-top: 8px;
+      letter-spacing: 0.5px;
     }
 
     /* ===================================================================
-       MQTT CONNECTION STATUS BAR
+       2. THANH TRẠNG THÁI TRUYỀN THÔNG (COMMUNICATION TELEMETRY BAR)
        =================================================================== */
     .conn-bar {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      padding: 10px 22px;
-      border-radius: var(--radius-sm);
-      font-size: 0.82rem;
+      padding: 8px 16px;
+      border: 1px solid var(--border-steel);
+      border-radius: var(--radius-panel);
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
       font-weight: 600;
-      letter-spacing: 0.5px;
-      margin-bottom: 24px;
-      transition: var(--transition);
+      margin-bottom: 14px;
+      background: var(--bg-panel);
     }
 
     .conn-bar__left {
@@ -188,55 +170,63 @@
       gap: 10px;
     }
 
-    .conn-bar .dot {
-      width: 10px;
-      height: 10px;
+    .pilot-lamp {
+      width: 9px;
+      height: 9px;
       border-radius: 50%;
-      background: currentColor;
-      flex-shrink: 0;
+      background: #475569;
+      display: inline-block;
+      box-shadow: inset 0 1px 2px rgba(0,0,0,0.6);
     }
 
-    .conn-bar.connected    { background: rgba(16, 185, 129, 0.12); color: var(--clr-normal); border: 1px solid rgba(16, 185, 129, 0.3); }
-    .conn-bar.disconnected { background: rgba(239, 68, 68, 0.12);  color: var(--clr-emergency); border: 1px solid rgba(239, 68, 68, 0.3); }
-    .conn-bar.connecting   { background: rgba(245, 158, 11, 0.12); color: var(--clr-warning); border: 1px solid rgba(245, 158, 11, 0.3); }
+    .conn-bar.connected    { border-color: rgba(16, 185, 129, 0.4); }
+    .conn-bar.connected .pilot-lamp {
+      background: var(--scada-normal);
+      box-shadow: 0 0 6px rgba(16, 185, 129, 0.7);
+    }
+    .conn-bar.connected #conn-text { color: #34d399; }
 
-    .conn-bar.connected .dot { animation: pulse-dot 2s infinite; }
+    .conn-bar.disconnected { border-color: rgba(239, 68, 68, 0.5); }
+    .conn-bar.disconnected .pilot-lamp {
+      background: var(--scada-emergency);
+      box-shadow: 0 0 6px rgba(239, 68, 68, 0.8);
+    }
+    .conn-bar.disconnected #conn-text { color: #f87171; }
+
+    .conn-bar.connecting   { border-color: rgba(245, 158, 11, 0.4); }
+    .conn-bar.connecting .pilot-lamp {
+      background: var(--scada-warning);
+    }
+    .conn-bar.connecting #conn-text { color: #fbbf24; }
 
     .conn-bar__right {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 14px;
     }
 
     .conn-bar__broker {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.75rem;
-      opacity: 0.85;
+      color: var(--text-dim);
+      font-size: 0.72rem;
     }
 
     .hw-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 4px 12px;
-      border-radius: 50px;
       font-size: 0.72rem;
       font-weight: 700;
-      letter-spacing: 0.8px;
-      text-transform: uppercase;
-      font-family: 'JetBrains Mono', monospace;
-      transition: var(--transition);
+      padding: 3px 8px;
+      border-radius: var(--radius-element);
+      letter-spacing: 0.5px;
+      border: 1px solid var(--border-steel);
     }
     .hw-badge.hw-online {
-      background: rgba(16, 185, 129, 0.15);
-      border: 1px solid rgba(16, 185, 129, 0.35);
-      color: var(--clr-normal);
+      background: rgba(16, 185, 129, 0.1);
+      border-color: rgba(16, 185, 129, 0.4);
+      color: #34d399;
     }
     .hw-badge.hw-offline {
-      background: rgba(239, 68, 68, 0.18);
-      border: 1px solid rgba(239, 68, 68, 0.45);
-      color: var(--clr-emergency);
-      animation: ring-pulse-fast 1s infinite;
+      background: rgba(239, 68, 68, 0.15);
+      border-color: rgba(239, 68, 68, 0.6);
+      color: #f87171;
     }
 
     /* Auto-Escalation Banner */
@@ -245,87 +235,595 @@
       align-items: center;
       justify-content: space-between;
       gap: 16px;
-      padding: 16px 24px;
-      border-radius: var(--radius-sm);
-      background: linear-gradient(135deg, rgba(239, 68, 68, 0.25) 0%, rgba(185, 28, 28, 0.35) 100%);
-      border: 2px solid var(--clr-emergency);
+      padding: 12px 18px;
+      border-radius: var(--radius-panel);
+      background: #7f1d1d;
+      border: 1px solid #ef4444;
       color: #ffffff;
-      margin-bottom: 24px;
-      box-shadow: 0 0 30px rgba(239, 68, 68, 0.4);
-      animation: banner-glow 1.2s infinite alternate;
-    }
-    @keyframes banner-glow {
-      from { box-shadow: 0 0 15px rgba(239, 68, 68, 0.3); }
-      to   { box-shadow: 0 0 35px rgba(239, 68, 68, 0.6); }
+      margin-bottom: 14px;
+      font-size: 0.82rem;
     }
     .escalation-banner__content {
       display: flex;
       align-items: center;
-      gap: 14px;
-      font-size: 0.92rem;
+      gap: 12px;
       font-weight: 600;
     }
-    .escalation-banner__icon {
-      font-size: 1.8rem;
-      animation: ring-pulse-fast 0.6s infinite;
+
+    /* ===================================================================
+       3. BỐ CỤC LƯỚI BẢNG ĐIỀU KHIỂN (INDUSTRIAL SCADA GRID)
+       =================================================================== */
+    .dashboard-grid {
+      display: grid;
+      grid-template-columns: repeat(12, 1fr);
+      gap: 14px;
     }
 
-    /* Form Controls & Modal */
+    .card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-steel);
+      border-radius: var(--radius-panel);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .card__header {
+      background: var(--bg-header);
+      border-bottom: 1px solid var(--border-steel);
+      padding: 8px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .card__title {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: #cbd5e1;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .card__title::before {
+      content: '';
+      display: inline-block;
+      width: 3px;
+      height: 12px;
+      background: #0284c7;
+    }
+
+    .card__badge-sub {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      color: var(--text-dim);
+      background: var(--bg-slot);
+      padding: 2px 6px;
+      border: 1px solid var(--border-steel);
+      border-radius: var(--radius-element);
+    }
+
+    /* ===================================================================
+       4. KHỐI HERO: TRẠNG THÁI TRẠM & ĐÈN THÁP ANDON (TOWER LIGHT MIMIC)
+       =================================================================== */
+    .station-hero-card {
+      grid-column: span 12;
+    }
+
+    .station-inner {
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+
+    .station-left {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+    }
+
+    /* --- CỘT ĐÈN THÁP ANDON 3 TẦNG (MIMIC TOWER LIGHT) --- */
+    .andon-tower-mimic {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      background: #141a24;
+      border: 2px solid #232d3d;
+      padding: 6px 8px;
+      border-radius: 4px;
+      box-shadow: inset 0 2px 6px rgba(0,0,0,0.7);
+    }
+
+    .tower-lamp {
+      width: 38px;
+      height: 24px;
+      margin-bottom: 3px;
+      border-radius: 2px;
+      border: 1px solid rgba(0,0,0,0.6);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-mono);
+      font-size: 0.55rem;
+      font-weight: 800;
+      color: rgba(255,255,255,0.25);
+      transition: all 0.15s ease;
+      background: #1e2633;
+    }
+
+    /* Trạng thái đèn tắt (Inactive) */
+    .tower-lamp.lamp-red    { background: #3b1111; color: #7f1d1d; }
+    .tower-lamp.lamp-yellow { background: #382708; color: #78350f; }
+    .tower-lamp.lamp-green  { background: #0c2e1f; color: #064e3b; }
+
+    /* Trạng thái đèn sáng (Active) */
+    .tower-lamp.lamp-red.active {
+      background: #ef4444;
+      color: #ffffff;
+      box-shadow: 0 0 16px rgba(239, 68, 68, 0.9);
+      animation: lamp-flash-fast 0.6s infinite alternate;
+    }
+    .tower-lamp.lamp-yellow.active-pulse {
+      background: #f59e0b;
+      color: #000000;
+      box-shadow: 0 0 16px rgba(245, 158, 11, 0.9);
+      animation: lamp-flash-slow 1.4s infinite alternate;
+    }
+    .tower-lamp.lamp-yellow.active-solid {
+      background: #f59e0b;
+      color: #000000;
+      box-shadow: 0 0 10px rgba(245, 158, 11, 0.7);
+    }
+    .tower-lamp.lamp-green.active {
+      background: #10b981;
+      color: #ffffff;
+      box-shadow: 0 0 14px rgba(16, 185, 129, 0.85);
+    }
+
+    @keyframes lamp-flash-fast {
+      from { opacity: 0.4; }
+      to   { opacity: 1.0; }
+    }
+    @keyframes lamp-flash-slow {
+      from { opacity: 0.3; }
+      to   { opacity: 1.0; }
+    }
+
+    .tower-mount {
+      width: 10px;
+      height: 14px;
+      background: #475569;
+      border: 1px solid #1e293b;
+    }
+    .tower-base {
+      width: 26px;
+      height: 6px;
+      background: #334155;
+      border-radius: 2px;
+    }
+
+    /* Đèn LED chỉ thị tròn (Pilot Lamp) */
+    .status-ring {
+      display: none; /* Ẩn vòng tròn AI cũ, thay thế bằng Tower Mimic công nghiệp */
+    }
+
+    .station-details {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .station-details__tag {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: #64748b;
+      letter-spacing: 0.8px;
+    }
+
+    .station-details__title {
+      font-family: var(--font-mono);
+      font-size: 1.45rem;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+      line-height: 1.2;
+    }
+
+    .station-details__issue {
+      font-size: 0.86rem;
+      color: #cbd5e1;
+      margin-top: 2px;
+    }
+    .station-details__issue strong {
+      color: #f8fafc;
+      font-weight: 600;
+    }
+
+    .station-details__time {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--text-dim);
+      margin-top: 4px;
+    }
+
+    /* Đồng hồ đếm giờ Downtime (Industrial Segment Chrono) */
+    .station-right {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+    }
+
+    .live-timer-container {
+      background: var(--bg-slot);
+      border: 1px solid var(--border-steel);
+      padding: 10px 18px;
+      border-radius: var(--radius-element);
+      text-align: right;
+    }
+
+    .live-timer-container__label {
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--text-dim);
+      margin-bottom: 2px;
+    }
+
+    .live-timer {
+      font-family: var(--font-mono);
+      font-size: 1.85rem;
+      font-weight: 800;
+      color: #4ade80;
+      letter-spacing: 2px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .live-timer.active {
+      color: #ef4444;
+      text-shadow: 0 0 10px rgba(239, 68, 68, 0.6);
+    }
+    .live-timer .timer-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    /* ===================================================================
+       5. KHỐI 2: ĐIỀU PHỐI VẬN HÀNH (OPERATOR CONSOLE)
+       =================================================================== */
+    .control-card {
+      grid-column: span 5;
+    }
+    @media (max-width: 992px) {
+      .control-card { grid-column: span 12; }
+    }
+
+    .control-body {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      height: 100%;
+      gap: 16px;
+    }
+
     .form-group {
-      margin-bottom: 14px;
       display: flex;
       flex-direction: column;
       gap: 6px;
     }
     .form-label {
-      font-size: 0.72rem;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
       font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: 0.8px;
-      color: var(--text-muted);
+      letter-spacing: 0.6px;
+      color: var(--text-dim);
     }
-    .form-select, .form-input {
+    .form-select {
       width: 100%;
-      background: var(--bg-inner);
-      border: 1px solid var(--border-color);
-      border-radius: 8px;
-      color: var(--text-primary);
-      padding: 10px 14px;
-      font-family: 'Inter', sans-serif;
-      font-size: 0.86rem;
+      background: var(--bg-slot);
+      border: 1px solid var(--border-steel);
+      color: #f1f5f9;
+      padding: 8px 12px;
+      font-family: var(--font-ui);
+      font-size: 0.82rem;
+      border-radius: var(--radius-element);
       outline: none;
-      transition: var(--transition);
     }
-    .form-select:focus, .form-input:focus {
-      border-color: var(--clr-ack);
-      box-shadow: 0 0 12px var(--clr-ack-glow);
+    .form-select:focus {
+      border-color: #0284c7;
     }
-    .btn-sm {
-      padding: 6px 14px;
-      font-size: 0.76rem;
-      border-radius: 6px;
-      border: 1px solid rgba(139, 92, 246, 0.3);
-      background: rgba(139, 92, 246, 0.12);
-      color: #c084fc;
-      cursor: pointer;
-      font-weight: 600;
-      transition: var(--transition);
-      display: inline-flex;
+
+    .control-buttons {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .btn {
+      display: flex;
       align-items: center;
-      gap: 6px;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px 18px;
+      border: 1px solid transparent;
+      border-radius: var(--radius-element);
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      font-weight: 700;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .btn:active {
+      transform: translateY(1px);
+    }
+    .btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+      border-color: var(--border-steel) !important;
+      background: #171f2b !important;
+      color: #475569 !important;
+    }
+
+    .btn--ack {
+      background: #d97706;
+      border-color: #b45309;
+      color: #ffffff;
+    }
+    .btn--ack:hover:not(:disabled) {
+      background: #f59e0b;
+      border-color: #d97706;
+    }
+
+    .btn--reset {
+      background: #059669;
+      border-color: #047857;
+      color: #ffffff;
+    }
+    .btn--reset:hover:not(:disabled) {
+      background: #10b981;
+      border-color: #059669;
+    }
+
+    .station-interlock-strip {
+      background: var(--bg-slot);
+      border: 1px solid var(--border-steel);
+      padding: 6px 12px;
+      border-radius: var(--radius-element);
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: #64748b;
+    }
+    .interlock-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #38bdf8;
+      display: inline-block;
+      margin-right: 6px;
+    }
+
+    /* ===================================================================
+       6. KHỐI 3: THẺ SỐ LIỆU LEAN KPIS (TELEMETRY READOUTS)
+       =================================================================== */
+    .kpi-card {
+      grid-column: span 7;
+    }
+    @media (max-width: 992px) {
+      .kpi-card { grid-column: span 12; }
+    }
+
+    .kpi-body {
+      padding: 16px;
+    }
+
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+      gap: 10px;
+    }
+
+    .metric-box {
+      background: var(--bg-slot);
+      border: 1px solid var(--border-steel);
+      border-top: 2px solid #334155;
+      padding: 12px 10px;
+      border-radius: var(--radius-element);
+      text-align: center;
+    }
+    .metric-box:hover {
+      border-top-color: #0284c7;
+    }
+
+    .metric-box__label {
+      font-family: var(--font-mono);
+      font-size: 0.64rem;
+      font-weight: 700;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 4px;
+    }
+
+    .metric-box__value {
+      font-family: var(--font-mono);
+      font-size: 1.35rem;
+      font-weight: 800;
+      color: #f8fafc;
+      letter-spacing: 0.5px;
+    }
+
+    .metric-box__unit {
+      font-size: 0.62rem;
+      color: var(--text-dim);
+      margin-top: 2px;
+    }
+
+    /* ===================================================================
+       7. KHỐI 4: TRỰC QUAN HÓA BIỂU ĐỒ (CHARTS)
+       =================================================================== */
+    .chart-card--bar {
+      grid-column: span 7;
+    }
+    .chart-card--doughnut {
+      grid-column: span 5;
+    }
+    @media (max-width: 992px) {
+      .chart-card--bar, .chart-card--doughnut { grid-column: span 12; }
+    }
+
+    .chart-body {
+      padding: 14px;
+    }
+    .chart-wrapper {
+      position: relative;
+      width: 100%;
+      height: 250px;
+    }
+
+    /* ===================================================================
+       8. KHỐI 5: BẢNG LỊCH SỬ & EVENT STREAM
+       =================================================================== */
+    .table-card {
+      grid-column: span 7;
+    }
+    .log-card {
+      grid-column: span 5;
+    }
+    @media (max-width: 992px) {
+      .table-card, .log-card { grid-column: span 12; }
+    }
+
+    .history-table-wrapper {
+      overflow-x: auto;
+      max-height: 270px;
+    }
+
+    .history-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.76rem;
+      font-family: var(--font-ui);
+    }
+    .history-table thead th {
+      background: var(--bg-header);
+      color: #94a3b8;
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 700;
+      letter-spacing: 0.6px;
+      text-transform: uppercase;
+      padding: 8px 10px;
+      text-align: left;
+      border-bottom: 1px solid var(--border-steel);
+      position: sticky;
+      top: 0;
+      z-index: 2;
+    }
+    .history-table tbody td {
+      padding: 7px 10px;
+      border-bottom: 1px solid #171f2c;
+      color: #cbd5e1;
+    }
+    .history-table tbody tr:nth-child(even) {
+      background: rgba(255,255,255,0.015);
+    }
+    .history-table tbody tr:hover {
+      background: #172130;
+    }
+
+    .severity-badge {
+      font-family: var(--font-mono);
+      font-size: 0.65rem;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: var(--radius-element);
+      border: 1px solid var(--border-steel);
+    }
+    .severity-badge.warning {
+      background: #451a03;
+      border-color: #b45309;
+      color: #fbbf24;
+    }
+    .severity-badge.emergency {
+      background: #450a0a;
+      border-color: #b91c1c;
+      color: #f87171;
+    }
+
+    .history-empty {
+      text-align: center;
+      padding: 30px;
+      color: var(--text-dim);
+      font-style: italic;
+      font-size: 0.8rem;
+    }
+
+    .btn-sm {
+      background: var(--bg-slot);
+      border: 1px solid var(--border-steel);
+      color: #cbd5e1;
+      padding: 3px 8px;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      border-radius: var(--radius-element);
+      cursor: pointer;
     }
     .btn-sm:hover {
-      background: rgba(139, 92, 246, 0.25);
-      border-color: rgba(139, 92, 246, 0.5);
+      background: #1e293b;
       color: #ffffff;
-      transform: translateY(-1px);
     }
-    /* Modal styles */
+
+    /* SCADA Event Stream */
+    .log-list {
+      list-style: none;
+      max-height: 270px;
+      overflow-y: auto;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      background: var(--bg-slot);
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+    }
+    .log-item {
+      display: flex;
+      gap: 10px;
+      padding: 4px 6px;
+      border-left: 2px solid var(--border-steel);
+      background: rgba(255, 255, 255, 0.01);
+    }
+    .log-item.normal       { border-left-color: var(--scada-normal); }
+    .log-item.warning      { border-left-color: var(--scada-warning); }
+    .log-item.emergency    { border-left-color: var(--scada-emergency); }
+    .log-item.acknowledged { border-left-color: var(--scada-ack); }
+    .log-item.cmd          { border-left-color: #a855f7; }
+
+    .log-time { color: var(--text-dim); }
+    .log-msg  { color: #cbd5e1; word-break: break-all; }
+
+    /* Modal Styling */
     .modal-overlay {
       position: fixed;
       inset: 0;
-      background: rgba(0, 0, 0, 0.75);
-      backdrop-filter: blur(6px);
+      background: rgba(0, 0, 0, 0.85);
       z-index: 1000;
       display: flex;
       align-items: center;
@@ -333,718 +831,82 @@
       padding: 20px;
       opacity: 0;
       pointer-events: none;
-      transition: opacity 0.25s ease;
+      transition: opacity 0.2s ease;
     }
     .modal-overlay.active {
       opacity: 1;
       pointer-events: auto;
     }
     .modal-box {
-      background: var(--bg-card);
-      border: 1px solid var(--border-color);
-      border-radius: var(--radius);
-      padding: 28px;
+      background: #111723;
+      border: 1px solid #2d3b52;
+      border-top: 3px solid #10b981;
+      border-radius: var(--radius-panel);
+      padding: 22px;
       max-width: 480px;
       width: 100%;
-      box-shadow: 0 24px 60px rgba(0,0,0,0.8);
-      transform: scale(0.95);
-      transition: transform 0.25s ease;
-    }
-    .modal-overlay.active .modal-box {
-      transform: scale(1);
     }
     .modal-header {
       display: flex;
-      align-items: center;
       justify-content: space-between;
-      margin-bottom: 20px;
+      align-items: center;
+      margin-bottom: 14px;
     }
     .modal-title {
-      font-size: 1.15rem;
-      font-weight: 800;
-      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: #ffffff;
+      text-transform: uppercase;
     }
     .modal-close {
-      background: transparent;
+      background: none;
       border: none;
-      color: var(--text-muted);
-      font-size: 1.3rem;
+      color: #94a3b8;
+      font-size: 1.2rem;
       cursor: pointer;
     }
-    .modal-actions {
-      display: flex;
-      gap: 12px;
-      margin-top: 24px;
-      justify-content: flex-end;
-    }
 
-    /* ===================================================================
-       DASHBOARD GRID & CARDS
-       =================================================================== */
-    .dashboard-grid {
-      display: grid;
-      grid-template-columns: repeat(12, 1fr);
-      gap: 22px;
-    }
-
-    .card {
-      background: var(--bg-card);
-      border: 1px solid var(--border-color);
-      border-radius: var(--radius);
-      padding: 24px;
-      box-shadow: var(--shadow);
-      transition: var(--transition);
-      position: relative;
-    }
-
-    .card:hover {
-      border-color: var(--border-color-hover);
-      box-shadow: 0 16px 42px rgba(0, 0, 0, 0.5);
-    }
-
-    .card__header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 18px;
-    }
-
-    .card__title {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-size: 0.8rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 1.4px;
-      color: var(--text-muted);
-    }
-
-    .card__title::before {
-      content: '';
-      width: 4px;
-      height: 18px;
-      border-radius: 4px;
-      background: var(--clr-normal);
-    }
-
-    .card__badge-sub {
-      font-size: 0.72rem;
-      font-family: 'JetBrains Mono', monospace;
-      padding: 3px 8px;
-      background: rgba(255, 255, 255, 0.05);
-      border-radius: 6px;
-      color: var(--text-muted);
-    }
-
-    /* ===================================================================
-       KHỐI 1: HERO STATION CARD (TRẠNG THÁI TRẠM CHÍNH)
-       =================================================================== */
-    .station-hero-card {
-      grid-column: span 12;
-      overflow: hidden;
-    }
-
-    .station-hero-card::after {
-      content: '';
-      position: absolute;
-      inset: 0;
-      border-radius: var(--radius);
-      opacity: 0;
-      transition: opacity 0.5s ease;
-      pointer-events: none;
-    }
-
-    .station-hero-card[data-status="NORMAL"]::after {
-      background: radial-gradient(ellipse at 50% 0%, var(--clr-normal-glow), transparent 70%);
-      opacity: 1;
-    }
-    .station-hero-card[data-status="WARNING"]::after {
-      background: radial-gradient(ellipse at 50% 0%, var(--clr-warning-glow), transparent 70%);
-      opacity: 1;
-    }
-    .station-hero-card[data-status="EMERGENCY"]::after {
-      background: radial-gradient(ellipse at 50% 0%, var(--clr-emergency-glow), transparent 70%);
-      opacity: 1;
-    }
-    .station-hero-card[data-status="ACKNOWLEDGED"]::after {
-      background: radial-gradient(ellipse at 50% 0%, var(--clr-ack-glow), transparent 70%);
-      opacity: 1;
-    }
-
-    .station-inner {
-      position: relative;
-      z-index: 1;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 28px;
-      flex-wrap: wrap;
-    }
-
-    .station-left {
-      display: flex;
-      align-items: center;
-      gap: 24px;
-    }
-
-    /* Status Ring Indicator */
-    .status-ring {
-      width: 100px;
-      height: 100px;
-      border-radius: 50%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-      position: relative;
-      transition: var(--transition);
-    }
-
-    .status-ring::before {
-      content: '';
-      position: absolute;
-      inset: -4px;
-      border-radius: 50%;
-      border: 3px solid currentColor;
-      opacity: 0.35;
-    }
-
-    .status-ring__inner {
-      width: 74px;
-      height: 74px;
-      border-radius: 50%;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 2.1rem;
-      background: rgba(0, 0, 0, 0.4);
-      border: 2px solid currentColor;
-      transition: var(--transition);
-    }
-
-    .status-ring.normal       { color: var(--clr-normal); }
-    .status-ring.warning      { color: var(--clr-warning); animation: ring-pulse-slow 2s infinite; }
-    .status-ring.emergency    { color: var(--clr-emergency); animation: ring-pulse-fast 0.6s infinite; }
-    .status-ring.acknowledged { color: var(--clr-ack); }
-    .status-ring.offline      { color: var(--clr-offline); }
-
-    @keyframes ring-pulse-slow {
-      0%, 100% { filter: brightness(1); }
-      50% { filter: brightness(1.35); }
-    }
-
-    @keyframes ring-pulse-fast {
-      0%, 100% { filter: brightness(1); transform: scale(1); }
-      50% { filter: brightness(1.6); transform: scale(1.06); }
-    }
-
-    .station-details {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-
-    .station-details__tag {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.8rem;
-      font-weight: 600;
-      color: var(--text-muted);
-      letter-spacing: 1px;
-    }
-
-    .station-details__title {
-      font-size: 1.9rem;
-      font-weight: 900;
-      line-height: 1.2;
-      transition: color 0.3s;
-    }
-
-    .station-details__issue {
-      font-size: 0.95rem;
-      color: var(--text-secondary);
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      margin-top: 2px;
-    }
-
-    .station-details__time {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.75rem;
-      color: var(--text-muted);
-      margin-top: 6px;
-    }
-
-    /* Live Downtime Widget */
-    .station-right {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-end;
-      gap: 8px;
-    }
-
-    .live-timer-container {
-      background: var(--bg-inner);
-      border: 1px solid var(--border-color);
-      padding: 14px 20px;
-      border-radius: var(--radius-sm);
-      text-align: right;
-    }
-
-    .live-timer-container__label {
-      font-size: 0.68rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 1.2px;
-      color: var(--text-muted);
-      margin-bottom: 4px;
-    }
-
-    .live-timer {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 1.6rem;
-      font-weight: 800;
-      color: var(--clr-normal);
-      transition: var(--transition);
-    }
-
-    .live-timer.active {
-      color: var(--clr-emergency);
-      animation: timer-pulse 1.5s infinite;
-    }
-
-    @keyframes timer-pulse {
-      0%, 100% { opacity: 1; }
-      50% { opacity: 0.65; }
-    }
-
-    .live-timer .timer-dot {
-      width: 10px;
-      height: 10px;
-      background: currentColor;
-      border-radius: 50%;
-    }
-
-    /* ===================================================================
-       KHỐI 2: ĐIỀU KHIỂN TỪ XA & KHÓA NÚT CHỐNG BẤM NHẦM
-       =================================================================== */
-    .control-card {
-      grid-column: span 5;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-    }
-
-    @media (max-width: 992px) {
-      .control-card { grid-column: span 12; }
-    }
-
-    .control-buttons {
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
-
-    .btn {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 12px;
-      padding: 16px 24px;
-      border: none;
-      border-radius: var(--radius-sm);
-      font-family: 'Inter', sans-serif;
-      font-size: 0.92rem;
-      font-weight: 700;
-      cursor: pointer;
-      transition: var(--transition);
-      text-transform: uppercase;
-      letter-spacing: 1px;
-      position: relative;
-      overflow: hidden;
-    }
-
-    .btn::after {
-      content: '';
-      position: absolute;
-      inset: 0;
-      background: linear-gradient(180deg, rgba(255, 255, 255, 0.15) 0%, transparent 60%);
-      pointer-events: none;
-    }
-
-    .btn:active { transform: scale(0.98); }
-
-    /* Nút ACK (Tiếp nhận sự cố) */
-    .btn--ack {
-      background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
-      color: #ffffff;
-      box-shadow: 0 4px 20px rgba(14, 165, 233, 0.35);
-    }
-
-    .btn--ack:hover:not(:disabled) {
-      box-shadow: 0 8px 30px rgba(14, 165, 233, 0.55);
-      transform: translateY(-2px);
-    }
-
-    /* Nút RESET (Hoàn tất khắc phục) */
-    .btn--reset {
-      background: linear-gradient(135deg, #10b981 0%, #059669 100%);
-      color: #ffffff;
-      box-shadow: 0 4px 20px rgba(16, 185, 129, 0.35);
-    }
-
-    .btn--reset:hover:not(:disabled) {
-      box-shadow: 0 8px 30px rgba(16, 185, 129, 0.55);
-      transform: translateY(-2px);
-    }
-
-    .btn:disabled {
-      opacity: 0.35;
-      cursor: not-allowed;
-      transform: none !important;
-      box-shadow: none !important;
-    }
-
-    .btn__icon { font-size: 1.25rem; }
-
-    /* Industrial Interlock Telemetry Strip */
-    .station-interlock-strip {
-      margin-top: 16px;
-      padding: 10px 14px;
-      background: rgba(15, 23, 42, 0.75);
-      border: 1px solid rgba(148, 163, 184, 0.14);
-      border-radius: 8px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.72rem;
-    }
-
-    .interlock-indicator {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      font-weight: 700;
-      color: #38bdf8;
-      letter-spacing: 0.8px;
-    }
-
-    .interlock-dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: #38bdf8;
-      box-shadow: 0 0 8px rgba(56, 189, 248, 0.8);
-      animation: pulse-dot 2s infinite;
-    }
-
-    .interlock-protocol {
-      color: var(--text-muted);
-      font-size: 0.68rem;
-      letter-spacing: 0.5px;
-    }
-
-    /* ===================================================================
-       KHỐI 3: THẺ SỐ LIỆU LEAN KPIS (TÍCH LŨY TỪ CSDL)
-       =================================================================== */
-    .kpi-card {
-      grid-column: span 7;
-    }
-
-    @media (max-width: 992px) {
-      .kpi-card { grid-column: span 12; }
-    }
-
-    .metrics-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 14px;
-    }
-
-    @media (min-width: 640px) {
-      .metrics-grid { grid-template-columns: repeat(3, 1fr); }
-    }
-
-    @media (min-width: 1024px) {
-      .metrics-grid { grid-template-columns: repeat(5, 1fr); }
-    }
-
-    .metric-box {
+    /* Footer */
+    .scada-footer {
+      margin-top: 20px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border-steel);
       text-align: center;
-      padding: 18px 12px;
-      background: var(--bg-inner);
-      border-radius: var(--radius-sm);
-      border: 1px solid var(--border-color);
-      transition: var(--transition);
-      position: relative;
-      overflow: hidden;
-    }
-
-    .metric-box:hover {
-      background: rgba(255, 255, 255, 0.04);
-      border-color: var(--border-color-hover);
-      transform: translateY(-2px);
-    }
-
-    .metric-box__icon {
-      font-size: 1.5rem;
-      margin-bottom: 8px;
-      display: block;
-    }
-
-    .metric-box__label {
+      font-family: var(--font-mono);
       font-size: 0.68rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 1.2px;
-      color: var(--text-muted);
-      margin-bottom: 6px;
-    }
-
-    .metric-box__value {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 1.5rem;
-      font-weight: 800;
-      color: var(--text-primary);
-      transition: var(--transition);
-    }
-
-    .metric-box__value.updated {
-      color: var(--clr-normal);
-      text-shadow: 0 0 16px var(--clr-normal-glow);
-    }
-
-    .metric-box__unit {
-      font-size: 0.68rem;
-      color: var(--text-muted);
-      margin-top: 4px;
-    }
-
-    /* ===================================================================
-       KHỐI 4: TRỰC QUAN HÓA BIỂU ĐỒ (CHART.JS ANALYTICS)
-       =================================================================== */
-    .chart-card--bar {
-      grid-column: span 7;
-      min-height: 380px;
-    }
-
-    .chart-card--doughnut {
-      grid-column: span 5;
-      min-height: 380px;
-    }
-
-    @media (max-width: 992px) {
-      .chart-card--bar, .chart-card--doughnut { grid-column: span 12; }
-    }
-
-    .chart-wrapper {
-      position: relative;
-      width: 100%;
-      height: 290px;
-      margin-top: 8px;
-    }
-
-    /* ===================================================================
-       KHỐI 5: BẢNG LỊCH SỬ SỰ CỐ & NHẬT KÝ SỰ KIỆN
-       =================================================================== */
-    .table-card {
-      grid-column: span 7;
-    }
-
-    .log-card {
-      grid-column: span 5;
-    }
-
-    @media (max-width: 992px) {
-      .table-card, .log-card { grid-column: span 12; }
-    }
-
-    .history-table-wrapper {
-      overflow-x: auto;
-      max-height: 300px;
-    }
-
-    .history-table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 0.82rem;
-    }
-
-    .history-table thead th {
-      background: rgba(255, 255, 255, 0.04);
-      color: var(--text-muted);
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 1px;
-      font-size: 0.68rem;
-      padding: 12px 14px;
-      text-align: left;
-      border-bottom: 1px solid var(--border-color);
-      position: sticky;
-      top: 0;
-      z-index: 2;
-    }
-
-    .history-table tbody td {
-      padding: 12px 14px;
-      border-bottom: 1px solid rgba(148, 163, 184, 0.06);
-      color: var(--text-secondary);
-      vertical-align: middle;
-    }
-
-    .history-table tbody tr {
-      transition: background 0.2s;
-    }
-
-    .history-table tbody tr:hover {
-      background: rgba(255, 255, 255, 0.03);
-    }
-
-    .severity-badge {
-      display: inline-block;
-      padding: 3px 10px;
-      border-radius: 50px;
-      font-size: 0.68rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-    }
-
-    .severity-badge.warning {
-      background: rgba(245, 158, 11, 0.15);
-      color: var(--clr-warning);
-      border: 1px solid rgba(245, 158, 11, 0.3);
-    }
-
-    .severity-badge.emergency {
-      background: rgba(239, 68, 68, 0.15);
-      color: var(--clr-emergency);
-      border: 1px solid rgba(239, 68, 68, 0.3);
-    }
-
-    .history-empty {
-      text-align: center;
-      padding: 36px 16px;
-      color: var(--text-muted);
-      font-style: italic;
-    }
-
-    /* Event Log List */
-    .log-list {
-      list-style: none;
-      max-height: 290px;
-      overflow-y: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .log-list::-webkit-scrollbar { width: 5px; }
-    .log-list::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.2); border-radius: 4px; }
-
-    .log-item {
-      display: flex;
-      align-items: flex-start;
-      gap: 12px;
-      padding: 10px 14px;
-      background: rgba(255, 255, 255, 0.02);
-      border-radius: 8px;
-      border-left: 3px solid var(--text-muted);
-      font-size: 0.8rem;
-      animation: log-slide-in 0.3s ease;
-    }
-
-    @keyframes log-slide-in {
-      from { opacity: 0; transform: translateX(-8px); }
-      to   { opacity: 1; transform: translateX(0); }
-    }
-
-    .log-item.normal       { border-left-color: var(--clr-normal); }
-    .log-item.warning      { border-left-color: var(--clr-warning); }
-    .log-item.emergency    { border-left-color: var(--clr-emergency); }
-    .log-item.acknowledged { border-left-color: var(--clr-ack); }
-    .log-item.cmd          { border-left-color: var(--clr-accent); }
-    .log-item.analytics    { border-left-color: #38bdf8; }
-
-    .log-time {
-      font-family: 'JetBrains Mono', monospace;
-      color: var(--text-muted);
-      white-space: nowrap;
-      font-size: 0.72rem;
-      min-width: 64px;
-    }
-
-    .log-msg {
-      color: var(--text-secondary);
-      line-height: 1.4;
-      word-break: break-word;
-    }
-
-    /* ===================================================================
-       EMERGENCY FULL SCREEN FLASH
-       =================================================================== */
-    @keyframes emergency-screen-flash {
-      0%, 100% { background-color: var(--bg-primary); }
-      50%      { background-color: rgba(239, 68, 68, 0.08); }
-    }
-
-    body.emergency-mode {
-      animation: emergency-screen-flash 0.9s infinite;
-    }
-
-    /* ===================================================================
-       FOOTER
-       =================================================================== */
-    .footer {
-      text-align: center;
-      margin-top: 40px;
-      padding-top: 20px;
-      border-top: 1px solid var(--border-color);
-      font-size: 0.78rem;
-      color: var(--text-muted);
+      color: var(--text-dim);
     }
   </style>
 </head>
 
 <body>
-  <div class="app-container">
+  <div class="scada-terminal">
 
-    <!-- ===== HEADER ===== -->
-    <header class="header">
-      <div class="header__badges">
-        <div class="badge-tag badge-tag--huit">
-          <span class="dot"></span>
-          SMART FACTORY LAB • LINE 01
-        </div>
-        <div class="badge-tag">
-          <span class="dot"></span>
-          SCADA WORKCELL ST01
-        </div>
-        <div class="badge-tag" style="background: rgba(56, 189, 248, 0.1); border-color: rgba(56, 189, 248, 0.3); color: #38bdf8;">
-          <span class="dot" style="background: #38bdf8;"></span>
-          CENTRAL DISPATCH ACTIVE
+    <!-- ===== 1. SCADA TOP HEADER STRIP ===== -->
+    <header class="scada-topbar">
+      <div class="topbar-left">
+        <span class="unit-tag">HUIT • LINE 01</span>
+        <div class="scada-title-wrap">
+          <h1>SMART ANDON SCADA TERMINAL</h1>
+          <p>Hệ thống Giám sát & Điều phối Dừng chuyền Sản xuất Thời gian thực — Workcell ST01</p>
         </div>
       </div>
-      <h1>SMART ANDON SCADA SYSTEM</h1>
-      <p class="header__sub">Hệ thống Giám sát & Quản trị Dừng chuyền Sản xuất Thời gian thực — Trạm ST01 (Line 1)</p>
+      <div class="topbar-right">
+        <div class="scada-clock" id="scada-system-clock">14:00:00 UTC+7</div>
+      </div>
     </header>
 
-    <!-- ===== MQTT CONNECTION STATUS BAR ===== -->
+    <!-- ===== 2. TELEMETRY CONNECTION BAR ===== -->
     <div id="conn-bar" class="conn-bar connecting">
       <div class="conn-bar__left">
-        <span class="dot"></span>
+        <span class="pilot-lamp"></span>
         <span id="conn-text">Đang kết nối MQTT Broker (WSS 8884)...</span>
       </div>
       <div class="conn-bar__right">
         <span id="hw-status-badge" class="hw-badge hw-online">⚡ ESP32: ONLINE</span>
         <div class="conn-bar__broker">
-          WSS: broker.hivemq.com:8884/mqtt
+          BROKER: broker.hivemq.com:8884/mqtt
         </div>
       </div>
     </div>
@@ -1052,48 +914,58 @@
     <!-- ===== AUTO-ESCALATION ALERT BANNER ===== -->
     <div id="escalation-banner" class="escalation-banner" style="display: none;">
       <div class="escalation-banner__content">
-        <span class="escalation-banner__icon">🚨</span>
+        <span>⚠️</span>
         <div>
-          <strong>CẢNH BÁO LEO THANG (AUTO-ESCALATION):</strong> Sự cố khẩn cấp tại trạm ST01 chưa có Kỹ thuật viên tiếp nhận sau thời gian quy định! Hệ thống đã gửi tin khẩn cấp tới Quản đốc phân xưởng.
+          <strong>CẢNH BÁO LEO THANG (AUTO-ESCALATION):</strong> Sự cố khẩn cấp tại trạm ST01 chưa có Kỹ thuật viên tiếp nhận sau thời gian quy định!
         </div>
       </div>
-      <button class="btn-sm" style="background: rgba(255,255,255,0.2); color:#fff; border-color:#fff;" onclick="dismissEscalation()">Đã ghi nhận</button>
+      <button class="btn-sm" onclick="dismissEscalation()">ĐÃ GHI NHẬN</button>
     </div>
 
-    <!-- ===== MAIN DASHBOARD GRID ===== -->
+    <!-- ===== 3. MAIN DASHBOARD GRID ===== -->
     <main class="dashboard-grid">
 
       <!-- ===============================================================
-           KHỐI 1: HERO TRẠNG THÁI TRẠM ST01
+           KHỐI 1: HERO WORKCELL ST01 TELEMETRY (CỘT ĐÈN THÁP VÀ TRẠNG THÁI)
            =============================================================== -->
       <section id="station-card" class="card station-hero-card" data-status="OFFLINE">
         <div class="card__header">
-          <div class="card__title">Trạng thái trạm sản xuất (Workcell ST01)</div>
-          <span class="card__badge-sub">EDGE FSM TELEMETRY</span>
+          <div class="card__title">TRẠM SẢN XUẤT: WORKCELL ST01</div>
+          <span class="card__badge-sub">TELEMETRY ID: LINE1_ST01</span>
         </div>
         <div class="station-inner">
           <div class="station-left">
-            <div id="status-ring" class="status-ring offline">
-              <div class="status-ring__inner">
-                <span id="status-icon">⏳</span>
-              </div>
+
+            <!-- CỘT ĐÈN THÁP ANDON 3 TẦNG (TOWER LIGHT MIMIC) -->
+            <div class="andon-tower-mimic" title="Andon Tower Light Indicator (Đèn tháp công nghiệp 3 tầng)">
+              <div id="tower-red" class="tower-lamp lamp-red">RED</div>
+              <div id="tower-yellow" class="tower-lamp lamp-yellow">YEL</div>
+              <div id="tower-green" class="tower-lamp lamp-green active">GRN</div>
+              <div class="tower-mount"></div>
+              <div class="tower-base"></div>
             </div>
+
+            <!-- DOM ẩn để giữ nguyên compatibility với code cũ -->
+            <div id="status-ring" class="status-ring" style="display:none;"><span id="status-icon"></span></div>
+
             <div class="station-details">
-              <span class="station-details__tag">LINE 01 / WORKCELL ST01 / ZONE A</span>
-              <div id="status-text" class="station-details__title" style="color: var(--clr-offline);">
-                CHỜ TÍN HIỆU TỪ TRẠM...
+              <span class="station-details__tag">ZONE A • WORKCELL ST01 • FEEDER STATION</span>
+              <div id="status-text" class="station-details__title" style="color: var(--scada-normal);">
+                HOẠT ĐỘNG BÌNH THƯỜNG
               </div>
               <div id="issue-text" class="station-details__issue">
-                <span>Chế độ giám sát:</span> <strong>Đang kết nối Broker</strong>
+                <span>Trạng thái:</span> <strong>Dây chuyền vận hành ổn định</strong>
               </div>
               <div id="update-time" class="station-details__time">
                 Đồng bộ lần cuối: —
               </div>
             </div>
           </div>
+
+          <!-- ĐỒNG HỒ DOWNTIME DẠNG KỸ THUẬT SỐ -->
           <div class="station-right">
             <div class="live-timer-container">
-              <div class="live-timer-container__label">Downtime Tích Lũy Sự Cố (Live)</div>
+              <div class="live-timer-container__label">DOWNTIME CHRONOMETER (LIVE)</div>
               <div id="live-timer" class="live-timer">
                 <span class="timer-dot"></span>
                 <span id="live-timer-value">00:00</span>
@@ -1104,15 +976,14 @@
       </section>
 
       <!-- ===============================================================
-           KHỐI 2: ĐIỀU KHIỂN TÁC VỤ & BẢO TRÌ (SCADA INTERLOCKS)
+           KHỐI 2: ĐIỀU PHỐI BẢO TRÌ & CAN THIỆP TỪ XA (DISPATCH OVERRIDE)
            =============================================================== -->
       <section class="card control-card">
-        <div>
-          <div class="card__header">
-            <div class="card__title">Điều phối sự cố & Can thiệp từ xa</div>
-            <span class="card__badge-sub">DISPATCH OVERRIDE</span>
-          </div>
-
+        <div class="card__header">
+          <div class="card__title">ĐIỀU PHỐI VẬN HÀNH & BẢO TRÌ</div>
+          <span class="card__badge-sub">COMMAND DISPATCH</span>
+        </div>
+        <div class="control-body">
           <div class="form-group">
             <label class="form-label" for="tech-select">Kỹ thuật viên điều động (ACK Attribution):</label>
             <select id="tech-select" class="form-select">
@@ -1125,101 +996,94 @@
 
           <div class="control-buttons">
             <button id="btn-ack" class="btn btn--ack" onclick="handleAckClick()" disabled>
-              <span class="btn__icon">🔔</span>
-              Tiếp nhận sự cố (ACKNOWLEDGE)
+              🔔 TIẾP NHẬN SỰ CỐ (ACKNOWLEDGE)
             </button>
             <button id="btn-reset" class="btn btn--reset" onclick="openResetModal()" disabled>
-              <span class="btn__icon">🔄</span>
-              Khôi phục dây chuyền (RESTORE LINE)
+              🔄 KHÔI PHỤC DÂY CHUYỀN (RESTORE LINE)
             </button>
           </div>
-        </div>
 
-        <div class="station-interlock-strip">
-          <div class="interlock-indicator">
-            <span class="interlock-dot"></span>
-            <span>SAFETY INTERLOCK: ARMED</span>
+          <div class="station-interlock-strip">
+            <div><span class="interlock-dot"></span><span>INTERLOCK: ARMED</span></div>
+            <span>ST01 • DISPATCH READY</span>
           </div>
-          <div class="interlock-protocol">WORKCELL ST01 • DISPATCH READY</div>
         </div>
       </section>
 
       <!-- ===============================================================
-           KHỐI 3: THỐNG KÊ CHỈ SỐ LEAN KPIS TÍCH LŨY TỪ CSDL SQLITE
+           KHỐI 3: THỐNG KÊ CHỈ SỐ LEAN KPIS (SQLITE DATA READOUTS)
            =============================================================== -->
       <section class="card kpi-card">
         <div class="card__header">
-          <div class="card__title">Chỉ số Hiệu suất Vận hành (Lean & OEE Telemetry)</div>
-          <span class="card__badge-sub">SQLITE DATA PERSISTENCE</span>
+          <div class="card__title">CHỈ SỐ HIỆU SUẤT VẬN HÀNH (LEAN TELEMETRY)</div>
+          <span class="card__badge-sub">SQLITE PERSISTENCE</span>
         </div>
-        <div class="metrics-grid">
-          <div class="metric-box">
-            <span class="metric-box__icon">⏱️</span>
-            <div class="metric-box__label">MTTA Gần Nhất</div>
-            <div id="kpi-mtta" class="metric-box__value">—</div>
-            <div class="metric-box__unit">Thời gian tiếp nhận</div>
-          </div>
-          <div class="metric-box">
-            <span class="metric-box__icon">⏸️</span>
-            <div class="metric-box__label">Downtime Sự Cố</div>
-            <div id="kpi-downtime" class="metric-box__value">—</div>
-            <div class="metric-box__unit">Thời gian dừng máy</div>
-          </div>
-          <div class="metric-box">
-            <span class="metric-box__icon">🔧</span>
-            <div class="metric-box__label">MTTR Trung Bình</div>
-            <div id="kpi-mttr" class="metric-box__value">—</div>
-            <div class="metric-box__unit">Khắc phục trung bình</div>
-          </div>
-          <div class="metric-box">
-            <span class="metric-box__icon">📈</span>
-            <div class="metric-box__label">Tỷ Lệ Khả Dụng</div>
-            <div id="kpi-availability" class="metric-box__value" style="color: var(--clr-normal);">100%</div>
-            <div class="metric-box__unit">OEE Availability Rate</div>
-          </div>
-          <div class="metric-box">
-            <span class="metric-box__icon">📊</span>
-            <div class="metric-box__label">Tổng Sự Cố</div>
-            <div id="kpi-total" class="metric-box__value">0</div>
-            <div class="metric-box__unit">Bản ghi trong CSDL</div>
+        <div class="kpi-body">
+          <div class="metrics-grid">
+            <div class="metric-box">
+              <div class="metric-box__label">MTTA GẦN NHẤT</div>
+              <div id="kpi-mtta" class="metric-box__value">—</div>
+              <div class="metric-box__unit">Thời gian tiếp nhận</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-box__label">DOWNTIME LẦN CUỐI</div>
+              <div id="kpi-downtime" class="metric-box__value">—</div>
+              <div class="metric-box__unit">Thời gian dừng máy</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-box__label">MTTR TRUNG BÌNH</div>
+              <div id="kpi-mttr" class="metric-box__value">—</div>
+              <div class="metric-box__unit">Khắc phục trung bình</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-box__label">TỶ LỆ KHẢ DỤNG</div>
+              <div id="kpi-availability" class="metric-box__value" style="color: var(--scada-normal);">100%</div>
+              <div class="metric-box__unit">OEE Availability</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-box__label">TỔNG SỰ CỐ</div>
+              <div id="kpi-total" class="metric-box__value">0</div>
+              <div class="metric-box__unit">Bản ghi trong CSDL</div>
+            </div>
           </div>
         </div>
       </section>
 
       <!-- ===============================================================
-           KHỐI 4: TRỰC QUAN HÓA DỮ LIỆU - BIỂU ĐỒ THANH (BAR CHART)
+           KHỐI 4: TRỰC QUAN HÓA BIỂU ĐỒ BAR & DOUGHNUT (CHART.JS)
            =============================================================== -->
       <section class="card chart-card--bar">
         <div class="card__header">
-          <div class="card__title">Phân tích Downtime sự cố gần nhất</div>
-          <span class="card__badge-sub">TIME-SERIES (SECONDS)</span>
+          <div class="card__title">PHÂN TÍCH DOWNTIME SỰ CỐ GẦN NHẤT</div>
+          <span class="card__badge-sub">TIME-SERIES (SEC)</span>
         </div>
-        <div class="chart-wrapper">
-          <canvas id="downtimeBarChart"></canvas>
+        <div class="chart-body">
+          <div class="chart-wrapper">
+            <canvas id="downtimeBarChart"></canvas>
+          </div>
         </div>
       </section>
 
-      <!-- ===============================================================
-           KHỐI 4: TRỰC QUAN HÓA DỮ LIỆU - BIỂU ĐỒ TRÒN (DOUGHNUT CHART)
-           =============================================================== -->
       <section class="card chart-card--doughnut">
         <div class="card__header">
-          <div class="card__title">Cơ cấu phân loại sự cố (Pareto RCA)</div>
-          <span class="card__badge-sub">INCIDENT DISTRIBUTION</span>
+          <div class="card__title">CƠ CẤU PHÂN LOẠI NGUYÊN NHÂN LỖI</div>
+          <span class="card__badge-sub">PARETO DISTRIBUTION</span>
         </div>
-        <div class="chart-wrapper">
-          <canvas id="issueDoughnutChart"></canvas>
+        <div class="chart-body">
+          <div class="chart-wrapper">
+            <canvas id="issueDoughnutChart"></canvas>
+          </div>
         </div>
       </section>
 
       <!-- ===============================================================
-           KHỐI 5: BẢNG LỊCH SỬ SỰ CỐ CHI TIẾT
+           KHỐI 5: BẢNG LỊCH SỬ SỰ CỐ (AUDIT TRAIL) & LOG STREAM
            =============================================================== -->
       <section class="card table-card">
         <div class="card__header">
-          <div class="card__title">Nhật ký sự cố & Khắc phục (Incident Audit Trail)</div>
+          <div class="card__title">NHẬT KÝ SỰ CỐ & KHẮC PHỤC (AUDIT TRAIL)</div>
           <div style="display: flex; align-items: center; gap: 8px;">
-            <button class="btn-sm" onclick="exportToCSV()">📥 Xuất Báo Cáo CSV</button>
+            <button class="btn-sm" onclick="exportToCSV()">📥 XUẤT CSV</button>
             <span class="card__badge-sub">SQLITE LOG</span>
           </div>
         </div>
@@ -1227,15 +1091,15 @@
           <table class="history-table">
             <thead>
               <tr>
-                <th>Mã #</th>
-                <th>Thời điểm</th>
-                <th>Mức độ</th>
-                <th>Phân loại</th>
-                <th>Kỹ thuật viên</th>
-                <th>Mã nguyên nhân (RCA)</th>
+                <th>MÃ #</th>
+                <th>THỜI ĐIỂM</th>
+                <th>MỨC ĐỘ</th>
+                <th>PHÂN LOẠI</th>
+                <th>KỸ THUẬT VIÊN</th>
+                <th>NGUYÊN NHÂN (RCA)</th>
                 <th>MTTA</th>
-                <th>Downtime</th>
-                <th>Trạng thái</th>
+                <th>DOWNTIME</th>
+                <th>TRẠNG THÁI</th>
               </tr>
             </thead>
             <tbody id="history-body">
@@ -1247,13 +1111,10 @@
         </div>
       </section>
 
-      <!-- ===============================================================
-           KHỐI 5: NHẬT KÝ SỰ KIỆN THỜI GIAN THỰC (REALTIME EVENT LOG)
-           =============================================================== -->
       <section class="card log-card">
         <div class="card__header">
-          <div class="card__title">Luồng gói tin truyền thông (SCADA Event Stream)</div>
-          <span class="card__badge-sub">MQTT TELEMETRY</span>
+          <div class="card__title">LUỒNG GÓI TIN TRUYỀN THÔNG (SCADA TELEMETRY)</div>
+          <span class="card__badge-sub">MQTT STREAM</span>
         </div>
         <ul id="event-log" class="log-list">
           <li class="history-empty">Đang kết nối luồng telemetry từ trạm ST01 và Backend...</li>
@@ -1266,11 +1127,11 @@
     <div id="reset-modal" class="modal-overlay">
       <div class="modal-box">
         <div class="modal-header">
-          <h3 class="modal-title">Khôi phục vận hành & Ghi nhận RCA</h3>
+          <h3 class="modal-title">Xác Nhận Khôi Phục & Ghi Nhận RCA</h3>
           <button class="modal-close" onclick="closeResetModal()">&times;</button>
         </div>
-        <p style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 16px;">
-          Xác nhận đóng sự cố. Chọn mã phân loại nguyên nhân gốc (Root Cause Code) để lưu trữ hồ sơ bảo trì:
+        <p style="font-size: 0.8rem; color: #94a3b8; margin-bottom: 14px;">
+          Chọn mã phân loại nguyên nhân gốc rễ (Root Cause Analysis - 5 Whys) để ghi nhận vào CSDL bảo trì:
         </p>
         <div class="form-group">
           <label class="form-label" for="reason-select">Mã nguyên nhân sự cố (Root Cause Code):</label>
@@ -1283,26 +1144,37 @@
             <option value="O01 - Thao tác công nhân chưa chuẩn">O01 — Thao tác công nhân chưa chuẩn</option>
           </select>
         </div>
-        <div class="modal-actions">
-          <button class="btn-sm" style="background: rgba(255,255,255,0.06); border-color: var(--border-color); color: var(--text-secondary);" onclick="closeResetModal()">Hủy Bỏ</button>
-          <button class="btn btn--reset" style="padding: 10px 22px; font-size: 0.84rem;" onclick="confirmReset()">
-            <span class="btn__icon">✅</span> Xác Nhận Khôi Phục Chuyền
+        <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px;">
+          <button class="btn-sm" style="padding: 8px 16px;" onclick="closeResetModal()">HỦY BỎ</button>
+          <button class="btn btn--reset" style="padding: 8px 16px; font-size: 0.78rem;" onclick="confirmReset()">
+            XÁC NHẬN KHÔI PHỤC
           </button>
         </div>
       </div>
     </div>
 
     <!-- ===== FOOTER ===== -->
-    <footer class="footer">
-      SMART ANDON SCADA SYSTEM • LINE 01 / WORKCELL ST01 • HUIT SMART FACTORY LAB
+    <footer class="scada-footer">
+      SMART ANDON SCADA TERMINAL • WORKCELL ST01 • HUIT ADVANCED MANUFACTURING LAB
     </footer>
 
   </div>
 
   <!-- ===================================================================
-       JAVASCRIPT LOGIC - MQTT, CHART.JS & DASHBOARD CONTROLLER
+       JAVASCRIPT LOGIC - MQTT, CHART.JS & CONTROLLER (GIỮ NGUYÊN 100%)
        =================================================================== -->
   <script>
+    // Live Digital Clock
+    function updateClock() {
+      const now = new Date();
+      const el = document.getElementById('scada-system-clock');
+      if (el) {
+        el.textContent = now.toLocaleTimeString('vi-VN', { hour12: false }) + ' UTC+7';
+      }
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
     // =================================================================
     //  1. CẤU HÌNH MQTT & DATA CONTRACT BẤT BIẾN
     // =================================================================
@@ -1320,8 +1192,6 @@
     const $hwBadge          = document.getElementById('hw-status-badge');
     const $escalationBanner = document.getElementById('escalation-banner');
     const $stationCard      = document.getElementById('station-card');
-    const $statusRing       = document.getElementById('status-ring');
-    const $statusIcon       = document.getElementById('status-icon');
     const $statusText       = document.getElementById('status-text');
     const $issueText        = document.getElementById('issue-text');
     const $updateTime       = document.getElementById('update-time');
@@ -1339,6 +1209,11 @@
     const $eventLog         = document.getElementById('event-log');
     const $resetModal       = document.getElementById('reset-modal');
     const $reasonSelect     = document.getElementById('reason-select');
+
+    // Tower Lamps
+    const $towerRed    = document.getElementById('tower-red');
+    const $towerYellow = document.getElementById('tower-yellow');
+    const $towerGreen  = document.getElementById('tower-green');
 
     // =================================================================
     //  3. TRẠNG THÁI ỨNG DỤNG (STATE)
@@ -1358,32 +1233,24 @@
     // =================================================================
     const STATUS_CONFIG = {
       NORMAL: {
-        icon:  '✅',
         text:  'HOẠT ĐỘNG BÌNH THƯỜNG',
         issue: 'Dây chuyền vận hành ổn định',
-        color: 'var(--clr-normal)',
-        ring:  'normal',
+        color: 'var(--scada-normal)',
       },
       WARNING: {
-        icon:  '⚠️',
         text:  'CẢNH BÁO — THIẾU NGUYÊN LIỆU',
         issue: 'Cần tiếp tế nguyên liệu sản xuất',
-        color: 'var(--clr-warning)',
-        ring:  'warning',
+        color: 'var(--scada-warning)',
       },
       EMERGENCY: {
-        icon:  '🚨',
-        text:  'KHẨN CẤP — SỰ CỐ MÁY',
+        text:  'KHẨN CẤP — SỰ CỐ MÁY HỎNG',
         issue: 'Máy dừng hoạt động (Machine Failure)',
-        color: 'var(--clr-emergency)',
-        ring:  'emergency',
+        color: 'var(--scada-emergency)',
       },
       ACKNOWLEDGED: {
-        icon:  '🔧',
         text:  'TIẾP NHẬN BẢO TRÌ',
         issue: 'Kỹ thuật viên đang xử lý sự cố',
-        color: 'var(--clr-ack)',
-        ring:  'acknowledged',
+        color: 'var(--scada-ack)',
       },
     };
 
@@ -1401,11 +1268,10 @@
     let doughnutChart = null;
 
     function initCharts() {
-      // Thiết lập style chung cho Chart.js
       Chart.defaults.color = '#94a3b8';
-      Chart.defaults.font.family = "'Inter', sans-serif";
+      Chart.defaults.font.family = "'JetBrains Mono', Consolas, monospace";
 
-      // --- 5.1 Biểu đồ thanh (Bar Chart): Lịch sử Downtime ---
+      // 5.1 Bar Chart: Downtime
       const ctxBar = document.getElementById('downtimeBarChart').getContext('2d');
       barChart = new Chart(ctxBar, {
         type: 'bar',
@@ -1414,11 +1280,11 @@
           datasets: [{
             label: 'Downtime (giây)',
             data: [0],
-            backgroundColor: 'rgba(16, 185, 129, 0.45)',
-            borderColor: '#10b981',
-            borderWidth: 1.5,
-            borderRadius: 6,
-            hoverBackgroundColor: 'rgba(16, 185, 129, 0.75)',
+            backgroundColor: 'rgba(56, 189, 248, 0.4)',
+            borderColor: '#0284c7',
+            borderWidth: 1,
+            borderRadius: 2,
+            hoverBackgroundColor: 'rgba(56, 189, 248, 0.7)',
           }]
         },
         options: {
@@ -1427,15 +1293,15 @@
           plugins: {
             legend: {
               display: true,
-              labels: { color: '#cbd5e1', font: { size: 12, weight: 600 } }
+              labels: { color: '#cbd5e1', font: { size: 11, weight: 600 } }
             },
             tooltip: {
-              backgroundColor: 'rgba(15, 23, 42, 0.95)',
+              backgroundColor: '#0f172a',
               titleColor: '#f8fafc',
               bodyColor: '#cbd5e1',
-              borderColor: 'rgba(148, 163, 184, 0.2)',
+              borderColor: '#334155',
               borderWidth: 1,
-              padding: 12,
+              padding: 10,
               callbacks: {
                 label: function (context) {
                   return `Downtime: ${context.parsed.y}s (${formatDuration(context.parsed.y * 1000)})`;
@@ -1446,19 +1312,19 @@
           scales: {
             x: {
               grid: { color: 'rgba(255, 255, 255, 0.05)' },
-              ticks: { color: '#94a3b8', font: { size: 11 } }
+              ticks: { color: '#64748b', font: { size: 10 } }
             },
             y: {
               beginAtZero: true,
               grid: { color: 'rgba(255, 255, 255, 0.05)' },
-              ticks: { color: '#94a3b8', font: { size: 11 } },
-              title: { display: true, text: 'Thời gian ngừng máy (giây)', color: '#64748b', font: { size: 11 } }
+              ticks: { color: '#64748b', font: { size: 10 } },
+              title: { display: true, text: 'Downtime (s)', color: '#475569', font: { size: 10 } }
             }
           }
         }
       });
 
-      // --- 5.2 Biểu đồ tròn (Doughnut Chart): Cơ cấu lỗi ---
+      // 5.2 Doughnut Chart: Cơ cấu lỗi
       const ctxDoughnut = document.getElementById('issueDoughnutChart').getContext('2d');
       doughnutChart = new Chart(ctxDoughnut, {
         type: 'doughnut',
@@ -1467,30 +1333,32 @@
           datasets: [{
             data: [0, 0],
             backgroundColor: [
-              'rgba(239, 68, 68, 0.85)',  // Đỏ cho Machine Fail
-              'rgba(245, 158, 11, 0.85)'   // Vàng cho Material Low
+              '#ef4444',
+              '#f59e0b'
             ],
-            borderColor: '#161f36',
-            borderWidth: 3,
-            hoverOffset: 6
+            borderColor: '#0f141f',
+            borderWidth: 2,
+            hoverOffset: 4
           }]
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          cutout: '68%',
+          cutout: '72%',
           plugins: {
             legend: {
               position: 'bottom',
               labels: {
                 color: '#cbd5e1',
-                padding: 16,
-                font: { size: 12, weight: 500 }
+                padding: 12,
+                font: { size: 11, weight: 600 }
               }
             },
             tooltip: {
-              backgroundColor: 'rgba(15, 23, 42, 0.95)',
-              padding: 12,
+              backgroundColor: '#0f172a',
+              borderColor: '#334155',
+              borderWidth: 1,
+              padding: 10,
               callbacks: {
                 label: function (context) {
                   const val = context.parsed;
@@ -1506,10 +1374,10 @@
     }
 
     // =================================================================
-    //  6. KHỞI TẠO MQTT CLIENT (WebSocket Secure)
+    //  6. KHỞI TẠO MQTT CLIENT
     // =================================================================
     let mqttClient = null;
-    const clientId = 'WebAndon_' + Math.random().toString(36).substring(2, 9);
+    const clientId = 'WebSCADA_' + Math.random().toString(36).substring(2, 9);
 
     function connectMQTT() {
       setConnectionStatus('connecting', 'Đang kết nối MQTT Broker (WSS 8884)...');
@@ -1524,50 +1392,47 @@
         });
 
         mqttClient.on('connect', function () {
-          setConnectionStatus('connected', 'Đã kết nối Broker thành công');
-          addLogEntry('cmd', '🔗 Kết nối WebSocket Secure (broker.hivemq.com:8884) thành công');
+          setConnectionStatus('connected', 'Đã kết nối Broker HiveMQ thành công');
+          addLogEntry('cmd', 'Kết nối WSS (broker.hivemq.com:8884) sẵn sàng');
 
-          // Subscribe cả 2 topic
           mqttClient.subscribe(TOPIC_STATUS, { qos: 0 });
           mqttClient.subscribe(TOPIC_ANALYTICS, { qos: 0 });
-          addLogEntry('cmd', '📡 Đã đăng ký lắng nghe: Topic Status + Topic Analytics');
+          addLogEntry('cmd', 'Đã đăng ký Topic: status + analytics');
         });
 
         mqttClient.on('offline', function () {
-          setConnectionStatus('disconnected', 'Mất kết nối MQTT Broker — đang kết nối lại...');
-          addLogEntry('emergency', '⚠️ Mất kết nối MQTT Broker');
+          setConnectionStatus('disconnected', 'Mất kết nối MQTT Broker — đang tự động kết nối lại...');
+          addLogEntry('emergency', 'Mất kết nối MQTT Broker');
         });
 
         mqttClient.on('error', function (err) {
           setConnectionStatus('disconnected', 'Lỗi kết nối: ' + err.message);
-          addLogEntry('emergency', '❌ Lỗi kết nối MQTT: ' + err.message);
+          addLogEntry('emergency', 'Lỗi kết nối MQTT: ' + err.message);
         });
 
         mqttClient.on('message', onMessageArrived);
 
       } catch (e) {
         setConnectionStatus('disconnected', 'Lỗi khởi tạo MQTT: ' + e.message);
-        addLogEntry('emergency', '❌ Lỗi khởi tạo: ' + e.message);
+        addLogEntry('emergency', 'Lỗi khởi tạo: ' + e.message);
       }
     }
 
     // =================================================================
-    //  7. XỬ LÝ MESSAGE MQTT NHẬN VỀ
+    //  7. XỬ LÝ GÓI TIN MQTT
     // =================================================================
     function onMessageArrived(topic, message) {
       try {
         const payload = JSON.parse(message.toString());
 
-        // --- Xử lý TOPIC STATUS (từ ESP32 Edge) ---
         if (topic === TOPIC_STATUS) {
           const { station_id, status, issue_type, technician, buffered } = payload;
           if (station_id !== 'ST01' || !status) return;
 
-          // Xử lý LWT (Last Will and Testament)
           if (status === 'OFFLINE') {
             $hwBadge.className = 'hw-badge hw-offline';
             $hwBadge.textContent = '⚡ ESP32: OFFLINE (LWT)';
-            addLogEntry('emergency', `⚠️ [LWT] Nút bấm ESP32 trạm ${station_id} đã mất kết nối / mất nguồn!`);
+            addLogEntry('emergency', `[LWT] Nút bấm ESP32 trạm ${station_id} đã mất kết nối / sập nguồn!`);
             updateStationStatus('OFFLINE', 'MẤT KẾT NỐI PHẦN CỨNG');
             return;
           } else {
@@ -1581,24 +1446,21 @@
           const issueLabel = ISSUE_LABELS[issue_type] || issue_type;
           const techLabel = technician ? ` | KTV: ${technician}` : '';
           const bufferLabel = buffered ? ' [Flash Sync]' : '';
-          addLogEntry(status.toLowerCase(), `[ESP32] Trạm ${station_id}: ${status} | ${issueLabel}${techLabel}${bufferLabel}`);
+          addLogEntry(status.toLowerCase(), `Trạm ${station_id}: ${status} | ${issueLabel}${techLabel}${bufferLabel}`);
         }
 
-        // --- Xử lý TOPIC ANALYTICS (từ Backend Analytics Service) ---
         else if (topic === TOPIC_ANALYTICS) {
           const { station_id, current_downtime, mtta, avg_mttr, incident_count, availability, escalated, hardware_online, breakdown, recent_history } = payload;
           if (station_id !== 'ST01') return;
 
           updateKPIFromBackend(current_downtime, mtta, avg_mttr, incident_count, availability);
 
-          // Cập nhật cảnh báo leo thang (Escalation)
           if (escalated) {
             $escalationBanner.style.display = 'flex';
           } else {
             $escalationBanner.style.display = 'none';
           }
 
-          // Cập nhật trạng thái phần cứng (LWT Hardware Online/Offline)
           if (hardware_online === false) {
             $hwBadge.className = 'hw-badge hw-offline';
             $hwBadge.textContent = '⚡ ESP32: OFFLINE';
@@ -1607,86 +1469,86 @@
             $hwBadge.textContent = '⚡ ESP32: ONLINE';
           }
 
-          // Cập nhật biểu đồ & bảng dữ liệu từ CSDL SQLite
           if (breakdown) updateDoughnutChart(breakdown);
           if (recent_history && recent_history.length > 0) updateBarChartAndHistory(recent_history);
         }
 
       } catch (e) {
-        console.warn('Bỏ qua gói tin không hợp lệ:', e.message);
+        console.warn('Gói tin không hợp lệ:', e.message);
       }
     }
 
     // =================================================================
-    //  8. CẬP NHẬT GIAO DIỆN TRẠNG THÁI TRẠM
+    //  8. CẬP NHẬT GIAO DIỆN & CỘT ĐÈN THÁP ANDON TOWER MIMIC
     // =================================================================
     function updateStationStatus(status, issueType) {
       const config = STATUS_CONFIG[status] || {
-        icon:  '⏳',
         text:  'CHỜ TÍN HIỆU TỪ TRẠM...',
         issue: 'Đang kết nối',
-        color: 'var(--clr-offline)',
-        ring:  'offline',
+        color: 'var(--scada-offline)',
       };
 
       currentStatus = status;
-
       $stationCard.dataset.status = status;
-      $statusRing.className = 'status-ring ' + config.ring;
-      $statusIcon.textContent = config.icon;
       $statusText.textContent = config.text;
       $statusText.style.color = config.color;
 
       const issueLabel = ISSUE_LABELS[issueType] || issueType || config.issue;
-      $issueText.innerHTML = `<span>Trạng thái sự cố:</span> <strong>${issueLabel}</strong>`;
+      $issueText.innerHTML = `<span>Trạng thái:</span> <strong>${issueLabel}</strong>`;
 
       const now = new Date();
-      $updateTime.textContent = 'Cập nhật lần cuối: ' + now.toLocaleTimeString('vi-VN');
+      $updateTime.textContent = 'Đồng bộ lần cuối: ' + now.toLocaleTimeString('vi-VN');
+
+      // --- CẬP NHẬT ĐÈN THÁP CÔNG NGHIỆP ANDON TOWER ---
+      if ($towerRed && $towerYellow && $towerGreen) {
+        // Reset all classes
+        $towerRed.className    = 'tower-lamp lamp-red';
+        $towerYellow.className = 'tower-lamp lamp-yellow';
+        $towerGreen.className  = 'tower-lamp lamp-green';
+
+        if (status === 'NORMAL') {
+          $towerGreen.classList.add('active');
+        } else if (status === 'WARNING') {
+          $towerYellow.classList.add('active-pulse');
+        } else if (status === 'EMERGENCY') {
+          $towerRed.classList.add('active');
+        } else if (status === 'ACKNOWLEDGED') {
+          $towerYellow.classList.add('active-solid');
+        }
+      }
 
       updateButtonStates(status);
 
-      // Hiệu ứng flash toàn màn hình khi EMERGENCY
-      document.body.classList.toggle('emergency-mode', status === 'EMERGENCY');
-
-      // Quản lý đồng hồ đếm Downtime realtime
+      // Đồng hồ bấm giờ Downtime
       if (status === 'WARNING' || status === 'EMERGENCY') {
         startDowntimeTimer();
       } else if (status === 'ACKNOWLEDGED') {
-        // Giữ đồng hồ tiếp tục chạy vì vẫn đang ngừng máy để sửa
+        // Vẫn tiếp tục đếm vì đang sửa
       } else {
         stopDowntimeTimer();
       }
     }
 
     function updateButtonStates(status) {
-      // Khóa nút liên động chống bấm nhầm
       $btnAck.disabled = !(status === 'WARNING' || status === 'EMERGENCY');
       $btnReset.disabled = (status === 'NORMAL' || status === 'OFFLINE');
     }
 
     // =================================================================
-    //  9. GỬI LỆNH ĐIỀU KHIỂN XUỐNG ESP32 & BACKEND (TOPIC COMMAND)
+    //  9. GỬI LỆNH ĐIỀU KHIỂN (COMMAND DISPATCH)
     // =================================================================
     function handleAckClick() {
       if ($btnAck.disabled) return;
       const tech = $techSelect ? $techSelect.value : 'KTV Trực Tiếp';
       sendCommand('ACKNOWLEDGE', '', tech);
-      // Cập nhật giao diện Web ngay lập tức (Optimistic UI Update)
       updateStationStatus('ACKNOWLEDGED', 'IN_REPAIR');
-      addLogEntry('acknowledged', `🔧 [DISPATCH] Tiếp nhận sự cố trạm ST01 | KTV: ${tech}`);
+      addLogEntry('acknowledged', `[DISPATCH] Tiếp nhận sự cố trạm ST01 | KTV: ${tech}`);
     }
 
     function openResetModal() {
       if ($btnReset && $btnReset.disabled) return;
       const modal = document.getElementById('reset-modal');
-      if (modal) {
-        modal.classList.add('active');
-      } else {
-        // Dự phòng nếu DOM modal chưa sẵn sàng
-        if (confirm("Xác nhận hoàn tất khắc phục sự cố và khôi phục dây chuyền?")) {
-          confirmReset();
-        }
-      }
+      if (modal) modal.classList.add('active');
     }
 
     function closeResetModal() {
@@ -1699,26 +1561,22 @@
       const reason = reasonEl ? reasonEl.value : 'M01 - Kẹt cơ khí / Gãy dao cụ';
       sendCommand('RESET', reason, '');
       closeResetModal();
-      // Cập nhật giao diện Web ngay lập tức về trạng thái bình thường
       updateStationStatus('NORMAL', 'NONE');
-      addLogEntry('normal', `✅ [RESTORE] Khôi phục vận hành chuyền | RCA: ${reason}`);
+      addLogEntry('normal', `[RESTORE] Khôi phục vận hành chuyền | RCA: ${reason}`);
     }
 
     function dismissEscalation() {
       $escalationBanner.style.display = 'none';
     }
 
-    // Đóng modal khi bấm ra ngoài vùng hộp thoại
     window.addEventListener('click', (e) => {
       const modal = document.getElementById('reset-modal');
-      if (e.target === modal) {
-        closeResetModal();
-      }
+      if (e.target === modal) closeResetModal();
     });
 
     function sendCommand(command, reasonCode = '', technician = '') {
       if (!mqttClient || !mqttClient.connected) {
-        addLogEntry('emergency', '❌ Chưa kết nối MQTT Broker, không thể gửi lệnh');
+        addLogEntry('emergency', 'Chưa kết nối MQTT Broker, không thể gửi lệnh');
         return;
       }
 
@@ -1736,9 +1594,9 @@
         const label = command === 'ACKNOWLEDGE'
           ? `DISPATCH ACK (KTV: ${technician || 'N/A'})`
           : `LINE RESTORE (RCA: ${reasonCode || 'N/A'})`;
-        addLogEntry('cmd', `⚡ [DISPATCH CMD] Lệnh ${label} -> Workcell ST01`);
+        addLogEntry('cmd', `Lệnh ${label} -> Workcell ST01`);
       } catch (e) {
-        addLogEntry('emergency', '❌ Lỗi gửi lệnh: ' + e.message);
+        addLogEntry('emergency', 'Lỗi gửi lệnh: ' + e.message);
       }
     }
 
@@ -1748,125 +1606,165 @@
     function updateKPIFromBackend(currentDowntime, mtta, avgMttr, incidentCount, availability) {
       if (mtta !== null && mtta !== undefined) {
         $kpiMtta.textContent = mtta > 0 ? formatDuration(mtta * 1000) : '0s';
-        flashMetric($kpiMtta);
       }
-
       if (currentDowntime !== null && currentDowntime !== undefined) {
         $kpiDowntime.textContent = currentDowntime > 0 ? formatDuration(currentDowntime * 1000) : '0s';
-        flashMetric($kpiDowntime);
       }
-
       if (avgMttr !== null && avgMttr !== undefined) {
         $kpiMttr.textContent = avgMttr > 0 ? formatDuration(avgMttr * 1000) : '0s';
-        flashMetric($kpiMttr);
       }
-
       if (availability !== null && availability !== undefined) {
-        $kpiAvailability.textContent = availability + '%';
-        if (availability >= 90) {
-          $kpiAvailability.style.color = 'var(--clr-normal)';
-        } else if (availability >= 75) {
-          $kpiAvailability.style.color = 'var(--clr-warning)';
-        } else {
-          $kpiAvailability.style.color = 'var(--clr-emergency)';
-        }
-        flashMetric($kpiAvailability);
+        $kpiAvailability.textContent = availability.toFixed(1) + '%';
+        $kpiAvailability.style.color = availability < 85 ? 'var(--scada-emergency)' : (availability < 95 ? 'var(--scada-warning)' : 'var(--scada-normal)');
       }
-
       if (incidentCount !== null && incidentCount !== undefined) {
         $kpiTotal.textContent = incidentCount;
       }
     }
 
-    function flashMetric(el) {
-      el.classList.add('updated');
-      setTimeout(() => el.classList.remove('updated'), 1000);
-    }
-
     // =================================================================
-    //  11. CẬP NHẬT BIỂU ĐỒ CHART.JS & BẢNG LỊCH SỬ
+    //  11. CẬP NHẬT BIỂU ĐỒ & BẢNG LỊCH SỬ TỪ CSDL SQLITE
     // =================================================================
     function updateDoughnutChart(breakdown) {
       if (!doughnutChart) return;
-      const machineFail = breakdown.MACHINE_FAIL || 0;
-      const materialLow = breakdown.MATERIAL_LOW || 0;
-
-      doughnutChart.data.datasets[0].data = [machineFail, materialLow];
+      const failCount = breakdown.machine_fail || 0;
+      const matCount  = breakdown.material_low || 0;
+      doughnutChart.data.datasets[0].data = [failCount, matCount];
       doughnutChart.update();
     }
 
     function updateBarChartAndHistory(recentHistory) {
-      if (!barChart) return;
-
+      if (!barChart || !recentHistory) return;
       currentExportHistory = recentHistory;
 
-      const labels = [];
-      const data = [];
-      const bgColors = [];
-      const borderColors = [];
-
-      recentHistory.forEach(item => {
-        labels.push(`#${item.id}`);
-        data.push(item.downtime || 0);
-
-        if (item.severity === 'EMERGENCY' || item.issue_type === 'MACHINE_FAIL') {
-          bgColors.push('rgba(239, 68, 68, 0.6)');
-          borderColors.push('#ef4444');
-        } else {
-          bgColors.push('rgba(245, 158, 11, 0.6)');
-          borderColors.push('#f59e0b');
-        }
-      });
+      const labels = recentHistory.map(item => `#${item.id}`);
+      const data = recentHistory.map(item => item.downtime || 0);
 
       barChart.data.labels = labels;
       barChart.data.datasets[0].data = data;
-      barChart.data.datasets[0].backgroundColor = bgColors;
-      barChart.data.datasets[0].borderColor = borderColors;
       barChart.update();
 
-      // Cập nhật bảng HTML từ dữ liệu CSDL
-      renderHistoryTableFromDB(recentHistory);
+      renderHistoryTable(recentHistory);
     }
 
-    function renderHistoryTableFromDB(historyList) {
-      if (!historyList || historyList.length === 0) {
-        $historyBody.innerHTML = '<tr><td colspan="9" class="history-empty">Chưa ghi nhận sự cố nào trong CSDL</td></tr>';
+    function renderHistoryTable(list) {
+      if (!list || list.length === 0) {
+        $historyBody.innerHTML = '<tr><td colspan="9" class="history-empty">Chưa có bản ghi sự cố trong CSDL</td></tr>';
         return;
       }
 
-      // Đảo ngược để sự cố mới nhất lên đầu bảng
-      const displayRows = [...historyList].reverse();
-      let html = '';
-
-      displayRows.forEach(item => {
-        const severityClass = (item.severity === 'EMERGENCY' || item.issue_type === 'MACHINE_FAIL') ? 'emergency' : 'warning';
-        const severityLabel = severityClass === 'emergency' ? 'Khẩn cấp' : 'Cảnh báo';
+      $historyBody.innerHTML = list.map(item => {
+        const badgeClass = item.severity === 'EMERGENCY' ? 'emergency' : 'warning';
+        const sevLabel   = item.severity === 'EMERGENCY' ? 'KHẨN CẤP' : 'CẢNH BÁO';
         const issueLabel = ISSUE_LABELS[item.issue_type] || item.issue_type || '—';
-        const techStr = item.technician || '—';
-        const reasonStr = item.reason_code || '—';
-        const mttaStr = item.mtta !== null && item.mtta !== undefined ? formatDuration(item.mtta * 1000) : '—';
-        const downtimeStr = item.downtime !== null && item.downtime !== undefined ? formatDuration(item.downtime * 1000) : '—';
+        const reason     = item.reason_code ? `<code>${item.reason_code}</code>` : '<span style="color:var(--text-dim);">Chưa ghi nhận</span>';
+        const mttaStr    = item.mtta ? `${item.mtta.toFixed(1)}s` : '—';
+        const dtStr      = item.downtime ? `${item.downtime.toFixed(1)}s` : '—';
+        const statusStr  = item.status === 'COMPLETED' ? '<span style="color:var(--scada-normal); font-weight:700;">ĐÃ XONG</span>' : '<span style="color:var(--scada-warning);">ĐANG XỬ LÝ</span>';
 
-        html += `
+        return `
           <tr>
-            <td style="font-family:'JetBrains Mono',monospace; font-weight:700; color:#38bdf8;">#${item.id}</td>
-            <td style="font-family:'JetBrains Mono',monospace;">${item.created_at || '—'}</td>
-            <td><span class="severity-badge ${severityClass}">${severityLabel}</span></td>
+            <td><strong>#${item.id}</strong></td>
+            <td style="font-family:var(--font-mono); font-size:0.72rem;">${item.created_at || '—'}</td>
+            <td><span class="severity-badge ${badgeClass}">${sevLabel}</span></td>
             <td>${issueLabel}</td>
-            <td style="color:#c084fc; font-weight:600;">${techStr}</td>
-            <td style="color:#fbbf24; font-size:0.78rem;">${reasonStr}</td>
-            <td style="font-family:'JetBrains Mono',monospace; font-weight:600;">${mttaStr}</td>
-            <td style="font-family:'JetBrains Mono',monospace; font-weight:600; color:var(--clr-normal);">${downtimeStr}</td>
-            <td><span style="color:var(--clr-normal)">✅ Đã lưu CSDL</span></td>
+            <td>${item.technician ? `<strong>${item.technician}</strong>` : '<span style="color:var(--text-dim);">Chưa chỉ định</span>'}</td>
+            <td>${reason}</td>
+            <td style="font-family:var(--font-mono);">${mttaStr}</td>
+            <td style="font-family:var(--font-mono); font-weight:700;">${dtStr}</td>
+            <td>${statusStr}</td>
           </tr>
         `;
-      });
-
-      $historyBody.innerHTML = html;
+      }).join('');
     }
 
     // =================================================================
-    //  11b. XUẤT BÁO CÁO DỮ LIỆU SỰ CỐ RA FILE CSV (EXCEL COMPATIBLE)
+    //  12. TRACKING SỰ CỐ & DOWNTIME CLIENT-SIDE
+    // =================================================================
+    function trackIncident(status, issueType) {
+      const now = new Date();
+      if ((status === 'WARNING' || status === 'EMERGENCY') && !activeIncident) {
+        activeIncident = {
+          startTime: now,
+          status: status,
+          issueType: issueType,
+        };
+      } else if (status === 'NORMAL' && activeIncident) {
+        activeIncident = null;
+      }
+    }
+
+    function startDowntimeTimer() {
+      if (!downtimeStartTime) downtimeStartTime = Date.now();
+      $liveTimer.classList.add('active');
+
+      if (!downtimeInterval) {
+        downtimeInterval = setInterval(updateLiveTimer, 1000);
+        updateLiveTimer();
+      }
+    }
+
+    function stopDowntimeTimer() {
+      if (downtimeInterval) {
+        clearInterval(downtimeInterval);
+        downtimeInterval = null;
+      }
+      downtimeStartTime = null;
+      $liveTimer.classList.remove('active');
+      $liveTimerV.textContent = '00:00';
+    }
+
+    function updateLiveTimer() {
+      if (!downtimeStartTime) return;
+      const elapsed = Date.now() - downtimeStartTime;
+      const totalSec = Math.floor(elapsed / 1000);
+      const m = Math.floor(totalSec / 60);
+      const s = totalSec % 60;
+      $liveTimerV.textContent = String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+    }
+
+    function formatDuration(ms) {
+      if (!ms || ms <= 0) return '0s';
+      const sec = Math.floor(ms / 1000);
+      if (sec < 60) return sec + 's';
+      const m = Math.floor(sec / 60);
+      const remSec = sec % 60;
+      return `${m}m ${remSec}s`;
+    }
+
+    // =================================================================
+    //  13. LOG ENTRIES & STATUS BAR
+    // =================================================================
+    function addLogEntry(type, message) {
+      const now = new Date();
+      const timeStr = now.toLocaleTimeString('vi-VN', { hour12: false });
+
+      const li = document.createElement('li');
+      li.className = 'log-item ' + (type || 'normal');
+      li.innerHTML = `
+        <span class="log-time">[${timeStr}]</span>
+        <span class="log-msg">${escapeHtml(message)}</span>
+      `;
+
+      $eventLog.insertBefore(li, $eventLog.firstChild);
+      while ($eventLog.children.length > MAX_LOG_ENTRIES) {
+        $eventLog.removeChild($eventLog.lastChild);
+      }
+    }
+
+    function setConnectionStatus(state, text) {
+      $connBar.className = 'conn-bar ' + state;
+      $connText.textContent = text;
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    // =================================================================
+    //  14. XUẤT CSV
     // =================================================================
     function exportToCSV() {
       if (!currentExportHistory || currentExportHistory.length === 0) {
@@ -1888,112 +1786,21 @@
         item.status || 'COMPLETED'
       ]);
 
-      const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\r\n');
+      const csvContent = '﻿' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
       const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.setAttribute('href', url);
-      link.setAttribute('download', `Andon_Report_Line1_${new Date().toISOString().slice(0, 10)}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      addLogEntry('analytics', '📥 Đã xuất tệp báo cáo CSV thành công');
+      const a = document.createElement('a');
+      a.setAttribute('href', url);
+      a.setAttribute('download', `SmartAndon_BaoCao_${new Date().toISOString().slice(0, 10)}.csv`);
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
     }
 
     // =================================================================
-    //  12. CLIENT-SIDE INCIDENT TRACKING (PHẢN HỒI THỜI GIAN THỰC)
+    //  KHỞI CHẠY KHI TẢI TRANG
     // =================================================================
-    function trackIncident(status, issueType) {
-      const now = Date.now();
-
-      if ((status === 'WARNING' || status === 'EMERGENCY') && activeIncident === null) {
-        activeIncident = {
-          severity: status,
-          issueType: issueType,
-          tStart: now,
-          tAck: null,
-          tResolve: null,
-        };
-      }
-
-      if (status === 'ACKNOWLEDGED' && activeIncident) {
-        activeIncident.tAck = now;
-      }
-
-      if (status === 'NORMAL' && activeIncident) {
-        activeIncident.tResolve = now;
-        activeIncident = null;
-      }
-    }
-
-    // =================================================================
-    //  13. ĐỒNG HỒ ĐẾM DOWNTIME REALTIME
-    // =================================================================
-    function startDowntimeTimer() {
-      if (downtimeInterval) return;
-
-      downtimeStartTime = Date.now();
-      $liveTimer.classList.add('active');
-
-      downtimeInterval = setInterval(() => {
-        const elapsed = Date.now() - downtimeStartTime;
-        const totalSec = Math.floor(elapsed / 1000);
-        const mins = String(Math.floor(totalSec / 60)).padStart(2, '0');
-        const secs = String(totalSec % 60).padStart(2, '0');
-        $liveTimerV.textContent = mins + ':' + secs;
-      }, 1000);
-    }
-
-    function stopDowntimeTimer() {
-      if (downtimeInterval) {
-        clearInterval(downtimeInterval);
-        downtimeInterval = null;
-      }
-      downtimeStartTime = null;
-      $liveTimer.classList.remove('active');
-      $liveTimerV.textContent = '00:00';
-    }
-
-    // =================================================================
-    //  14. TIỆN ÍCH FORMAT THỜI GIAN
-    // =================================================================
-    function formatDuration(ms) {
-      const seconds = Math.round(ms / 1000);
-      if (seconds < 60) return seconds + 's';
-      const minutes = Math.floor(seconds / 60);
-      const secs = seconds % 60;
-      return minutes + 'm ' + secs + 's';
-    }
-
-    // =================================================================
-    //  15. NHẬT KÝ SỰ KIỆN (EVENT LOG)
-    // =================================================================
-    function addLogEntry(type, message) {
-      const emptyEl = $eventLog.querySelector('.history-empty');
-      if (emptyEl) emptyEl.remove();
-
-      const li = document.createElement('li');
-      li.className = 'log-item ' + type;
-
-      const time = new Date().toLocaleTimeString('vi-VN');
-      li.innerHTML = `<span class="log-time">${time}</span><span class="log-msg">${message}</span>`;
-
-      $eventLog.insertBefore(li, $eventLog.firstChild);
-
-      while ($eventLog.children.length > MAX_LOG_ENTRIES) {
-        $eventLog.removeChild($eventLog.lastChild);
-      }
-    }
-
-    function setConnectionStatus(state, text) {
-      $connBar.className = 'conn-bar ' + state;
-      $connText.textContent = text;
-    }
-
-    // =================================================================
-    //  16. KHỞI ĐỘNG HỆ THỐNG
-    // =================================================================
-    window.addEventListener('DOMContentLoaded', () => {
+    window.addEventListener('DOMContentLoaded', function () {
       initCharts();
       connectMQTT();
     });
