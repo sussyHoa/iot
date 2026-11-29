@@ -32,6 +32,13 @@
       "attrs": { "color": "green", "label": "LOCAL RESET" }
     },
     {
+      "type": "wokwi-pushbutton",
+      "id": "btn_sta",
+      "top": 250,
+      "left": 190,
+      "attrs": { "color": "blue", "label": "SWITCH STATION (ST01-03)" }
+    },
+    {
       "type": "wokwi-led",
       "id": "led_red",
       "top": -40,
@@ -71,10 +78,12 @@
     ["esp:GND.1", "btn_fail:1.l", "black", ["v0"]],
     ["esp:GND.1", "btn_mat:1.l",  "black", ["v0"]],
     ["esp:GND.1", "btn_res:1.l",  "black", ["v0"]],
+    ["esp:GND.1", "btn_sta:1.l",  "black", ["v0"]],
 
     ["esp:14", "btn_fail:2.r", "red",    ["v0"]],
     ["esp:12", "btn_mat:2.r",  "orange", ["v0"]],
     ["esp:27", "btn_res:2.r",  "green",  ["v0"]],
+    ["esp:32", "btn_sta:2.r",  "blue",   ["v0"]],
 
     ["esp:26", "led_red:A", "red",   ["v0"]],
     ["esp:25", "led_yel:A", "gold",  ["v0"]],
