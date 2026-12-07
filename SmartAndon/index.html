@@ -3,2183 +3,1219 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Smart Andon SCADA Multi-Station - Hệ thống giám sát vận hành và điều khiển dừng chuyền công nghiệp Đa trạm ST01, ST02, ST03 (Khoa CNTT - HUIT)" />
-  <title>Smart Andon SCADA v3.0 - Multi-Station Control Terminal (ST01 • ST02 • ST03)</title>
+  <title>Smart Andon SCADA — Multi-Station</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700;800&display=swap" rel="stylesheet" />
 
-  <!-- MQTT.js qua CDN (WebSocket client) -->
   <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
-
-  <!-- Chart.js qua CDN -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
   <style>
     :root {
-      --scada-normal:       #10b981;
-      --scada-warning:      #f59e0b;
-      --scada-emergency:    #ef4444;
-      --scada-ack:          #0284c7;
-      --scada-offline:      #64748b;
+      --green:   #10b981;
+      --amber:   #f59e0b;
+      --red:     #ef4444;
+      --blue:    #38bdf8;
+      --cyan:    #0284c7;
+      --muted:   #64748b;
 
-      --bg-chassis:         #080b11;
-      --bg-panel:           #0f141f;
-      --bg-header:          #161c2a;
-      --bg-slot:            #090d15;
-      --bg-hover:           #1a2233;
+      --bg:      #0b1120;
+      --surface: #111827;
+      --card:    #161f32;
+      --slot:    #0d1424;
+      --border:  #243047;
+      --text:    #f8fafc;
+      --sub:     #94a3b8;
 
-      --text-main:          #f1f5f9;
-      --text-sub:           #94a3b8;
-      --text-dim:           #64748b;
-
-      --border-steel:       #1f2838;
-      --border-light:       #29364b;
-      --border-accent:      #334155;
-
-      --radius-panel:       3px;
-      --radius-element:     2px;
-      --font-mono:          'JetBrains Mono', Consolas, monospace;
-      --font-ui:            'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      --mono:    'JetBrains Mono', Consolas, monospace;
+      --sans:    'Inter', system-ui, sans-serif;
     }
 
-    *, *::before, *::after {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
-
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: var(--font-ui);
-      background-color: var(--bg-chassis);
-      color: var(--text-main);
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
       min-height: 100vh;
       line-height: 1.45;
       -webkit-font-smoothing: antialiased;
     }
 
-    .scada-terminal {
-      max-width: 1440px;
+    .app {
+      max-width: 1380px;
       margin: 0 auto;
-      padding: 14px 18px 36px;
+      padding: 16px 20px 36px;
     }
 
-    /* 1. TOPBAR */
-    .scada-topbar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      background: var(--bg-panel);
-      border: 1px solid var(--border-steel);
-      border-top: 3px solid #0284c7;
-      padding: 10px 16px;
-      border-radius: var(--radius-panel);
-      margin-bottom: 12px;
-      flex-wrap: wrap;
-    }
-
-    .topbar-left {
-      display: flex;
-      align-items: center;
-      gap: 16px;
-    }
-
-    .unit-tag {
-      font-family: var(--font-mono);
-      font-size: 0.75rem;
-      font-weight: 700;
-      color: #38bdf8;
-      background: rgba(56, 189, 248, 0.08);
-      border: 1px solid rgba(56, 189, 248, 0.3);
-      padding: 3px 8px;
-      border-radius: var(--radius-element);
-      letter-spacing: 0.5px;
-    }
-
-    .scada-title-wrap h1 {
-      font-family: var(--font-mono);
-      font-size: 1.15rem;
-      font-weight: 800;
-      letter-spacing: 1px;
-      color: #ffffff;
-      text-transform: uppercase;
-    }
-
-    .scada-title-wrap p {
-      font-size: 0.74rem;
-      color: var(--text-dim);
-    }
-
-    .topbar-right {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-family: var(--font-mono);
-      font-size: 0.74rem;
-    }
-
-    .scada-clock {
-      background: var(--bg-slot);
-      border: 1px solid var(--border-steel);
-      padding: 4px 10px;
-      border-radius: var(--radius-element);
-      color: #cbd5e1;
-      font-weight: 600;
-      letter-spacing: 0.5px;
-    }
-
-    /* 2. CONNECTION BAR */
-    .conn-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 8px 16px;
-      border: 1px solid var(--border-steel);
-      border-radius: var(--radius-panel);
-      font-family: var(--font-mono);
-      font-size: 0.75rem;
-      font-weight: 600;
-      margin-bottom: 14px;
-      background: var(--bg-panel);
-      flex-wrap: wrap;
-    }
-
-    .conn-bar__left {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-
-    .pilot-lamp {
-      width: 9px;
-      height: 9px;
-      border-radius: 50%;
-      background: #475569;
-      display: inline-block;
-    }
-
-    .conn-bar.connected { border-color: rgba(16, 185, 129, 0.4); }
-    .conn-bar.connected .pilot-lamp {
-      background: var(--scada-normal);
-      box-shadow: 0 0 6px rgba(16, 185, 129, 0.7);
-    }
-    .conn-bar.connected #conn-text { color: #34d399; }
-
-    .conn-bar.disconnected { border-color: rgba(239, 68, 68, 0.5); }
-    .conn-bar.disconnected .pilot-lamp {
-      background: var(--scada-emergency);
-      box-shadow: 0 0 6px rgba(239, 68, 68, 0.8);
-    }
-    .conn-bar.disconnected #conn-text { color: #f87171; }
-
-    .conn-bar.connecting { border-color: rgba(245, 158, 11, 0.4); }
-    .conn-bar.connecting .pilot-lamp { background: var(--scada-warning); }
-    .conn-bar.connecting #conn-text { color: #fbbf24; }
-
-    .conn-bar__right {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-    }
-
-    .conn-bar__broker {
-      color: var(--text-dim);
-      font-size: 0.72rem;
-    }
-
-    .hw-badge {
-      font-size: 0.72rem;
-      font-weight: 700;
-      padding: 3px 8px;
-      border-radius: var(--radius-element);
-      border: 1px solid var(--border-steel);
-    }
-    .hw-badge.hw-online {
-      background: rgba(16, 185, 129, 0.1);
-      border-color: rgba(16, 185, 129, 0.4);
-      color: #34d399;
-    }
-    .hw-badge.hw-offline {
-      background: rgba(239, 68, 68, 0.15);
-      border-color: rgba(239, 68, 68, 0.6);
-      color: #f87171;
-    }
-
-    .escalation-banner {
+    /* ===== 1. HEADER GỌN 1 DÒNG (LOGO + TABS + TRẠNG THÁI + ĐỒNG HỒ) ===== */
+    .topbar {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 16px;
-      padding: 12px 18px;
-      border-radius: var(--radius-panel);
-      background: #7f1d1d;
-      border: 1px solid #ef4444;
-      color: #ffffff;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 18px;
       margin-bottom: 14px;
-      font-size: 0.82rem;
-    }
-    .escalation-banner__content {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      font-weight: 600;
-    }
-
-    /* 3. GRID LAYOUT */
-    .dashboard-grid {
-      display: grid;
-      grid-template-columns: repeat(12, 1fr);
-      gap: 14px;
-    }
-
-    .card {
-      background: var(--bg-panel);
-      border: 1px solid var(--border-steel);
-      border-radius: var(--radius-panel);
-      overflow: hidden;
-      display: flex;
-      flex-direction: column;
-    }
-
-    .card__header {
-      background: var(--bg-header);
-      border-bottom: 1px solid var(--border-steel);
-      padding: 8px 14px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
       flex-wrap: wrap;
     }
 
-    .card__title {
-      font-family: var(--font-mono);
-      font-size: 0.74rem;
-      font-weight: 700;
-      color: #cbd5e1;
-      text-transform: uppercase;
-      letter-spacing: 0.8px;
+    .brand {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 10px;
     }
-    .card__title::before {
-      content: '';
-      display: inline-block;
-      width: 3px;
-      height: 12px;
-      background: #0284c7;
-    }
-
-    .card__badge-sub {
-      font-family: var(--font-mono);
-      font-size: 0.68rem;
-      color: var(--text-dim);
-      background: var(--bg-slot);
-      padding: 2px 6px;
-      border: 1px solid var(--border-steel);
-      border-radius: var(--radius-element);
-    }
-
-    /* 4. MULTI-STATION 3-COLUMN WORKCELL GRID */
-    .multi-station-section {
-      grid-column: span 12;
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 14px;
-    }
-    @media (max-width: 1100px) {
-      .multi-station-section { grid-template-columns: 1fr; }
-    }
-
-    .station-card {
-      border: 1px solid var(--border-steel);
-      border-top: 3px solid var(--scada-normal);
-      transition: border-color 0.2s, box-shadow 0.2s;
-      cursor: pointer;
-    }
-    .station-card.selected {
-      box-shadow: 0 0 0 1px #38bdf8, 0 4px 16px rgba(2, 132, 199, 0.22);
-    }
-    .station-card[data-status="NORMAL"]       { border-top-color: var(--scada-normal); }
-    .station-card[data-status="WARNING"]      { border-top-color: var(--scada-warning); }
-    .station-card[data-status="EMERGENCY"]    { border-top-color: var(--scada-emergency); }
-    .station-card[data-status="ACKNOWLEDGED"] { border-top-color: var(--scada-ack); }
-    .station-card[data-status="OFFLINE"]      { border-top-color: var(--scada-offline); }
-
-    .station-card__body {
-      padding: 14px 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-
-    .station-card__top {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 14px;
-    }
-
-    .station-card__left {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-    }
-
-    /* Đèn tháp Andon 3 tầng cho từng trạm */
-    .andon-tower-mimic {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      background: #141a24;
-      border: 2px solid #232d3d;
-      padding: 5px 6px;
-      border-radius: 4px;
-      box-shadow: inset 0 2px 6px rgba(0,0,0,0.7);
-      flex-shrink: 0;
-    }
-
-    .tower-lamp {
-      width: 34px;
-      height: 20px;
-      margin-bottom: 3px;
-      border-radius: 2px;
-      border: 1px solid rgba(0,0,0,0.6);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-family: var(--font-mono);
-      font-size: 0.52rem;
-      font-weight: 800;
-      transition: all 0.15s ease;
-    }
-
-    .tower-lamp.lamp-red    { background: #3b1111; color: #7f1d1d; }
-    .tower-lamp.lamp-yellow { background: #382708; color: #78350f; }
-    .tower-lamp.lamp-green  { background: #0c2e1f; color: #064e3b; }
-
-    .tower-lamp.lamp-red.active {
-      background: #ef4444;
-      color: #ffffff;
-      box-shadow: 0 0 14px rgba(239, 68, 68, 0.9);
-      animation: lamp-flash-fast 0.5s infinite alternate;
-    }
-    .tower-lamp.lamp-yellow.active-pulse {
-      background: #f59e0b;
-      color: #000000;
-      box-shadow: 0 0 14px rgba(245, 158, 11, 0.9);
-      animation: lamp-flash-slow 1.2s infinite alternate;
-    }
-    .tower-lamp.lamp-yellow.active-solid {
-      background: #f59e0b;
-      color: #000000;
-      box-shadow: 0 0 10px rgba(245, 158, 11, 0.7);
-    }
-    .tower-lamp.lamp-green.active {
-      background: #10b981;
-      color: #ffffff;
-      box-shadow: 0 0 12px rgba(16, 185, 129, 0.85);
-    }
-
-    @keyframes lamp-flash-fast {
-      from { opacity: 0.35; }
-      to   { opacity: 1.0; }
-    }
-    @keyframes lamp-flash-slow {
-      from { opacity: 0.3; }
-      to   { opacity: 1.0; }
-    }
-
-    .tower-mount {
-      width: 8px;
+    .brand-dot {
+      width: 10px;
       height: 10px;
-      background: #475569;
-      border: 1px solid #1e293b;
-    }
-    .tower-base {
-      width: 22px;
-      height: 5px;
-      background: #334155;
-      border-radius: 2px;
-    }
-
-    .station-info {
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-    }
-    .station-info__tag {
-      font-family: var(--font-mono);
-      font-size: 0.68rem;
-      font-weight: 700;
-      color: #64748b;
-    }
-    .station-info__title {
-      font-family: var(--font-mono);
-      font-size: 1.02rem;
-      font-weight: 800;
-      color: var(--scada-normal);
-    }
-    .station-info__issue {
-      font-size: 0.78rem;
-      color: #cbd5e1;
-    }
-    .station-info__tech {
-      font-family: var(--font-mono);
-      font-size: 0.7rem;
-      color: #38bdf8;
-      min-height: 16px;
-    }
-
-    .live-timer-box {
-      background: var(--bg-slot);
-      border: 1px solid var(--border-steel);
-      padding: 6px 12px;
-      border-radius: var(--radius-element);
-      text-align: right;
-      flex-shrink: 0;
-    }
-    .live-timer-box__label {
-      font-family: var(--font-mono);
-      font-size: 0.58rem;
-      font-weight: 700;
-      color: var(--text-dim);
-      text-transform: uppercase;
-    }
-    .live-timer {
-      font-family: var(--font-mono);
-      font-size: 1.35rem;
-      font-weight: 800;
-      color: #4ade80;
-      letter-spacing: 1px;
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      gap: 6px;
-    }
-    .live-timer.active {
-      color: #ef4444;
-      text-shadow: 0 0 8px rgba(239, 68, 68, 0.6);
-    }
-    .live-timer .timer-dot {
-      width: 7px;
-      height: 7px;
       border-radius: 50%;
-      background: currentColor;
+      background: var(--amber);
+      transition: all 0.2s;
+    }
+    .brand-dot.connected    { background: var(--green); box-shadow: 0 0 8px rgba(16, 185, 129, 0.8); }
+    .brand-dot.disconnected { background: var(--red);   box-shadow: 0 0 8px rgba(239, 68, 68, 0.8); }
+
+    .brand h1 {
+      font-family: var(--mono);
+      font-size: 1.05rem;
+      font-weight: 800;
+      letter-spacing: 0.6px;
+      color: #fff;
+    }
+    .brand-status {
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      color: var(--sub);
+      padding: 2px 8px;
+      background: var(--slot);
+      border: 1px solid var(--border);
+      border-radius: 999px;
     }
 
-    /* Hàng nút thao tác nhanh trên từng thẻ trạm */
-    .station-card__actions {
+    /* 3 TABS ĐIỀU HƯỚNG CHÍNH */
+    .nav-tabs {
       display: flex;
-      align-items: center;
-      justify-content: space-between;
       gap: 6px;
-      padding-top: 8px;
-      border-top: 1px solid var(--border-steel);
-      flex-wrap: wrap;
+      background: var(--slot);
+      padding: 4px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
     }
-    .sim-group, .act-group {
-      display: flex;
-      gap: 5px;
-    }
-    .mini-btn {
-      font-family: var(--font-mono);
-      font-size: 0.65rem;
-      font-weight: 700;
-      padding: 4px 8px;
-      border-radius: var(--radius-element);
-      border: 1px solid var(--border-steel);
-      background: var(--bg-slot);
-      color: #cbd5e1;
+    .nav-tab {
+      font-family: var(--sans);
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--sub);
+      background: transparent;
+      border: none;
+      padding: 6px 14px;
+      border-radius: 6px;
       cursor: pointer;
       transition: all 0.15s;
     }
-    .mini-btn:hover:not(:disabled) {
-      background: #1e293b;
+    .nav-tab:hover { color: #fff; }
+    .nav-tab.active {
+      background: var(--cyan);
       color: #fff;
     }
-    .mini-btn:disabled {
-      opacity: 0.3;
-      cursor: not-allowed;
-    }
-    .mini-btn--warn { border-color: rgba(245, 158, 11, 0.45); color: #fbbf24; }
-    .mini-btn--fail { border-color: rgba(239, 68, 68, 0.5); color: #f87171; }
-    .mini-btn--ack  { background: #d97706; border-color: #b45309; color: #fff; }
-    .mini-btn--res  { background: #059669; border-color: #047857; color: #fff; }
 
-    /* 5. OPERATOR CONSOLE */
-    .control-card { grid-column: span 5; }
-    .kpi-card     { grid-column: span 7; }
-    @media (max-width: 992px) {
-      .control-card, .kpi-card { grid-column: span 12; }
-    }
-
-    .control-body {
-      padding: 14px 16px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      height: 100%;
-      gap: 12px;
-    }
-
-    .control-row {
-      display: grid;
-      grid-template-columns: 1fr 1.4fr;
-      gap: 10px;
-    }
-
-    .form-group {
-      display: flex;
-      flex-direction: column;
-      gap: 5px;
-    }
-    .form-label {
-      font-family: var(--font-mono);
-      font-size: 0.68rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      color: var(--text-dim);
-    }
-    .form-select {
-      width: 100%;
-      background: var(--bg-slot);
-      border: 1px solid var(--border-steel);
-      color: #f1f5f9;
-      padding: 8px 10px;
-      font-family: var(--font-ui);
+    .clock {
+      font-family: var(--mono);
       font-size: 0.8rem;
-      border-radius: var(--radius-element);
-      outline: none;
-    }
-    .form-select:focus { border-color: #0284c7; }
-
-    .control-buttons {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-    }
-
-    .btn {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      padding: 11px 12px;
-      border: 1px solid transparent;
-      border-radius: var(--radius-element);
-      font-family: var(--font-mono);
-      font-size: 0.76rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      cursor: pointer;
-      transition: background 0.15s;
-    }
-    .btn:disabled {
-      opacity: 0.35;
-      cursor: not-allowed;
-      border-color: var(--border-steel) !important;
-      background: #171f2b !important;
-      color: #475569 !important;
-    }
-    .btn--ack { background: #d97706; border-color: #b45309; color: #ffffff; }
-    .btn--ack:hover:not(:disabled) { background: #f59e0b; }
-    .btn--reset { background: #059669; border-color: #047857; color: #ffffff; }
-    .btn--reset:hover:not(:disabled) { background: #10b981; }
-
-    .station-interlock-strip {
-      background: var(--bg-slot);
-      border: 1px solid var(--border-steel);
-      padding: 6px 12px;
-      border-radius: var(--radius-element);
-      font-family: var(--font-mono);
-      font-size: 0.68rem;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      color: #64748b;
-    }
-    .interlock-dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: #38bdf8;
-      display: inline-block;
-      margin-right: 6px;
-    }
-
-    /* 6. LEAN KPIs & FILTER PILLS */
-    .kpi-body { padding: 14px 16px; }
-
-    .filter-pills {
-      display: flex;
-      gap: 6px;
-    }
-    .filter-pill {
-      font-family: var(--font-mono);
-      font-size: 0.66rem;
-      font-weight: 700;
-      padding: 3px 9px;
-      border-radius: var(--radius-element);
-      border: 1px solid var(--border-steel);
-      background: var(--bg-slot);
-      color: var(--text-sub);
-      cursor: pointer;
-    }
-    .filter-pill.active {
-      background: rgba(2, 132, 199, 0.2);
-      border-color: #0284c7;
-      color: #38bdf8;
-    }
-
-    .metrics-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
-      gap: 10px;
-    }
-
-    .metric-box {
-      background: var(--bg-slot);
-      border: 1px solid var(--border-steel);
-      border-top: 2px solid #334155;
-      padding: 12px 10px;
-      border-radius: var(--radius-element);
-      text-align: center;
-    }
-    .metric-box__label {
-      font-family: var(--font-mono);
-      font-size: 0.64rem;
-      font-weight: 700;
-      color: var(--text-dim);
-      text-transform: uppercase;
-      margin-bottom: 4px;
-    }
-    .metric-box__value {
-      font-family: var(--font-mono);
-      font-size: 1.32rem;
-      font-weight: 800;
-      color: #f8fafc;
-    }
-    .metric-box__unit {
-      font-size: 0.62rem;
-      color: var(--text-dim);
-      margin-top: 2px;
-    }
-
-    /* 7. CHARTS & ROOT CAUSE PARETO */
-    .rca-card { grid-column: span 12; }
-    .rca-grid {
-      display: grid;
-      grid-template-columns: 1.15fr 1fr;
-      gap: 18px;
-      padding: 14px 16px;
-      align-items: center;
-    }
-    @media (max-width: 992px) {
-      .rca-grid { grid-template-columns: 1fr; }
-    }
-    .rca-chart-wrap {
-      position: relative;
-      width: 100%;
-      height: 230px;
-    }
-    .rca-list {
-      display: flex;
-      flex-direction: column;
-      gap: 9px;
-      max-height: 230px;
-      overflow-y: auto;
-      padding-right: 4px;
-    }
-    .rca-item {
-      background: var(--bg-slot);
-      border: 1px solid var(--border-steel);
-      border-radius: var(--radius-element);
-      padding: 8px 11px;
-    }
-    .rca-item__top {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 5px;
-      font-size: 0.78rem;
-    }
-    .rca-item__name {
       font-weight: 600;
-      color: #f1f5f9;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .rca-rank {
-      font-family: var(--font-mono);
-      font-size: 0.65rem;
-      font-weight: 800;
-      padding: 1px 5px;
-      border-radius: 2px;
-      background: rgba(245, 158, 11, 0.18);
-      color: #fbbf24;
-      border: 1px solid rgba(245, 158, 11, 0.4);
-    }
-    .rca-item__meta {
-      font-family: var(--font-mono);
-      font-size: 0.7rem;
-      color: #94a3b8;
-      white-space: nowrap;
-    }
-    .rca-item__meta strong { color: #38bdf8; }
-    .rca-bar-track {
-      width: 100%;
-      height: 6px;
-      background: #172030;
-      border-radius: 2px;
-      overflow: hidden;
-    }
-    .rca-bar-fill {
-      height: 100%;
-      border-radius: 2px;
-      transition: width 0.35s ease;
+      color: #cbd5e1;
+      background: var(--slot);
+      border: 1px solid var(--border);
+      padding: 5px 11px;
+      border-radius: 6px;
     }
 
-    .top-rca-strip {
-      margin-top: 10px;
-      background: rgba(245, 158, 11, 0.08);
-      border: 1px solid rgba(245, 158, 11, 0.35);
-      border-left: 3px solid #f59e0b;
-      border-radius: var(--radius-element);
-      padding: 7px 12px;
+    /* BANNER LEO THANG (CHỈ HIỆN KHI QUÁ 60s CHƯA ACK) */
+    .escalation-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: rgba(153, 27, 27, 0.92);
+      border: 1px solid var(--red);
+      border-radius: 8px;
+      padding: 10px 16px;
+      margin-bottom: 14px;
+      font-size: 0.84rem;
+    }
+
+    /* TAB PANELS */
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* ===== 2. THANH CÔNG CỤ GỌN (ĐẾM TRẠNG THÁI + KTV + LỌC) ===== */
+    .toolbar {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
-      font-size: 0.76rem;
+      gap: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 16px;
+      margin-bottom: 16px;
       flex-wrap: wrap;
     }
-    .top-rca-strip__label {
-      font-family: var(--font-mono);
-      font-size: 0.68rem;
+    .status-chips {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .chip {
+      font-family: var(--mono);
+      font-size: 0.75rem;
       font-weight: 700;
-      color: #fbbf24;
-      text-transform: uppercase;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--slot);
+      border: 1px solid var(--border);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
     }
-    .top-rca-strip__val {
-      color: #f8fafc;
-      font-weight: 600;
+    .chip.emg  { color: #fca5a5; border-color: rgba(239,68,68,0.45); }
+    .chip.warn { color: #fde68a; border-color: rgba(245,158,11,0.45); }
+    .chip.ack  { color: #7dd3fc; border-color: rgba(56,189,248,0.45); }
+    .chip.norm { color: #6ee7b7; border-color: rgba(16,185,129,0.4); }
+    .chip.off  { color: #94a3b8; border-color: rgba(100,116,139,0.4); }
+
+    .toolbar-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
     }
-    .station-info__reason {
-      font-family: var(--font-mono);
-      font-size: 0.66rem;
+    .select-clean {
+      background: var(--slot);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      font-family: var(--sans);
+      outline: none;
+      cursor: pointer;
+    }
+    .select-clean:focus { border-color: var(--blue); }
+
+    /* ===== 3. LƯỚI THẺ TRẠM TỐI GIẢN & SANG TRỌNG ===== */
+    .station-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+
+    .station-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-top: 4px solid var(--green);
+      border-radius: 10px;
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      transition: transform 0.15s, border-color 0.2s, box-shadow 0.2s;
+    }
+    .station-card[data-status="NORMAL"]       { border-top-color: var(--green); }
+    .station-card[data-status="WARNING"]      { border-top-color: var(--amber); }
+    .station-card[data-status="EMERGENCY"]    { border-top-color: var(--red); box-shadow: 0 0 18px rgba(239,68,68,0.22); }
+    .station-card[data-status="ACKNOWLEDGED"] { border-top-color: var(--blue); }
+    .station-card[data-status="OFFLINE"]      { border-top-color: var(--muted); opacity: 0.72; }
+
+    .st-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .st-name {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+    }
+    .st-id {
+      font-family: var(--mono);
+      font-size: 1.08rem;
+      font-weight: 800;
+      color: #fff;
+    }
+    .st-sub {
+      font-size: 0.8rem;
+      color: var(--sub);
+    }
+    .st-line-tag {
+      font-family: var(--mono);
+      font-size: 0.68rem;
+      color: var(--blue);
+      background: rgba(56,189,248,0.1);
+      padding: 2px 7px;
+      border-radius: 4px;
+    }
+
+    .st-main {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .st-left {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    /* Đèn tháp Andon 3 màu gọn đẹp */
+    .tower {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      background: var(--slot);
+      border: 1px solid var(--border);
+      padding: 6px;
+      border-radius: 6px;
+      flex-shrink: 0;
+    }
+    .lamp {
+      width: 28px;
+      height: 16px;
+      border-radius: 3px;
+      transition: all 0.15s;
+    }
+    .lamp.r { background: #3b1111; }
+    .lamp.y { background: #382708; }
+    .lamp.g { background: #0c2e1f; }
+    .lamp.r.on       { background: var(--red);   box-shadow: 0 0 12px var(--red);   animation: blink-fast 0.5s infinite alternate; }
+    .lamp.y.pulse    { background: var(--amber); box-shadow: 0 0 12px var(--amber); animation: blink-slow 1.2s infinite alternate; }
+    .lamp.y.solid    { background: var(--amber); box-shadow: 0 0 8px  var(--amber); }
+    .lamp.g.on       { background: var(--green); box-shadow: 0 0 10px var(--green); }
+    @keyframes blink-fast { from { opacity: 0.35; } to { opacity: 1; } }
+    @keyframes blink-slow { from { opacity: 0.3; }  to { opacity: 1; } }
+
+    .st-state-wrap { display: flex; flex-direction: column; gap: 3px; }
+    .st-state {
+      font-family: var(--mono);
+      font-size: 1.02rem;
+      font-weight: 800;
+      color: var(--green);
+    }
+    .st-meta {
+      font-size: 0.78rem;
+      color: var(--sub);
+      min-height: 18px;
+    }
+    .st-reason {
+      font-size: 0.72rem;
       color: #fbbf24;
-      min-height: 15px;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
-      max-width: 230px;
+      max-width: 210px;
+      min-height: 16px;
     }
 
-    .chart-card--bar      { grid-column: span 7; }
-    .chart-card--doughnut { grid-column: span 5; }
-    @media (max-width: 992px) {
-      .chart-card--bar, .chart-card--doughnut { grid-column: span 12; }
+    .st-timer {
+      font-family: var(--mono);
+      font-size: 1.45rem;
+      font-weight: 800;
+      color: #4ade80;
+      background: var(--slot);
+      border: 1px solid var(--border);
+      padding: 8px 14px;
+      border-radius: 8px;
+      letter-spacing: 1px;
     }
-    .chart-body { padding: 14px; }
-    .chart-wrapper {
-      position: relative;
-      width: 100%;
-      height: 245px;
-    }
-
-    /* 8. HISTORY TABLE & LOG STREAM */
-    .table-card { grid-column: span 7; }
-    .log-card   { grid-column: span 5; }
-    @media (max-width: 992px) {
-      .table-card, .log-card { grid-column: span 12; }
+    .st-timer.active {
+      color: var(--red);
+      border-color: rgba(239,68,68,0.5);
     }
 
-    .history-table-wrapper {
-      overflow-x: auto;
-      max-height: 270px;
-    }
-    .history-table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 0.75rem;
-    }
-    .history-table thead th {
-      background: var(--bg-header);
-      color: #94a3b8;
-      font-family: var(--font-mono);
-      font-size: 0.65rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      padding: 8px 9px;
-      text-align: left;
-      border-bottom: 1px solid var(--border-steel);
-      position: sticky;
-      top: 0;
-      z-index: 2;
-    }
-    .history-table tbody td {
-      padding: 7px 9px;
-      border-bottom: 1px solid #171f2c;
-      color: #cbd5e1;
-    }
-    .history-table tbody tr:hover { background: #172130; }
-
-    .st-badge {
-      font-family: var(--font-mono);
-      font-size: 0.66rem;
-      font-weight: 700;
-      padding: 2px 6px;
-      border-radius: 2px;
-      background: rgba(56, 189, 248, 0.12);
-      border: 1px solid rgba(56, 189, 248, 0.35);
-      color: #38bdf8;
-    }
-
-    .severity-badge {
-      font-family: var(--font-mono);
-      font-size: 0.64rem;
-      font-weight: 700;
-      padding: 2px 6px;
-      border-radius: var(--radius-element);
-      border: 1px solid var(--border-steel);
-    }
-    .severity-badge.warning {
-      background: #451a03;
-      border-color: #b45309;
-      color: #fbbf24;
-    }
-    .severity-badge.emergency {
-      background: #450a0a;
-      border-color: #b91c1c;
-      color: #f87171;
-    }
-
-    .history-empty {
-      text-align: center;
-      padding: 28px;
-      color: var(--text-dim);
-      font-style: italic;
-      font-size: 0.8rem;
-    }
-
-    .btn-sm {
-      background: var(--bg-slot);
-      border: 1px solid var(--border-steel);
-      color: #cbd5e1;
-      padding: 3px 8px;
-      font-family: var(--font-mono);
-      font-size: 0.68rem;
-      border-radius: var(--radius-element);
-      cursor: pointer;
-    }
-    .btn-sm:hover {
-      background: #1e293b;
-      color: #ffffff;
-    }
-
-    .log-list {
-      list-style: none;
-      max-height: 270px;
-      overflow-y: auto;
-      padding: 10px;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      background: var(--bg-slot);
-      font-family: var(--font-mono);
-      font-size: 0.72rem;
-    }
-    .log-item {
-      display: flex;
-      gap: 10px;
-      padding: 4px 6px;
-      border-left: 2px solid var(--border-steel);
-      background: rgba(255, 255, 255, 0.01);
-    }
-    .log-item.normal       { border-left-color: var(--scada-normal); }
-    .log-item.warning      { border-left-color: var(--scada-warning); }
-    .log-item.emergency    { border-left-color: var(--scada-emergency); }
-    .log-item.acknowledged { border-left-color: var(--scada-ack); }
-    .log-item.cmd          { border-left-color: #a855f7; }
-
-    .log-time { color: var(--text-dim); }
-    .log-msg  { color: #cbd5e1; word-break: break-all; }
-
-    /* Modal */
-    .modal-overlay {
-      position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.85);
-      z-index: 1000;
+    .st-actions {
       display: flex;
       align-items: center;
-      justify-content: center;
-      padding: 20px;
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 0.2s ease;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
     }
-    .modal-overlay.active {
-      opacity: 1;
-      pointer-events: auto;
+    .btn-group { display: flex; gap: 6px; }
+
+    .btn {
+      font-family: var(--sans);
+      font-size: 0.76rem;
+      font-weight: 700;
+      padding: 7px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--slot);
+      color: var(--text);
+      cursor: pointer;
+      transition: all 0.15s;
     }
-    .modal-box {
-      background: #111723;
-      border: 1px solid #2d3b52;
-      border-top: 3px solid #10b981;
-      border-radius: var(--radius-panel);
-      padding: 22px;
-      max-width: 480px;
-      width: 100%;
+    .btn:hover:not(:disabled) { filter: brightness(1.12); }
+    .btn:disabled { opacity: 0.32; cursor: not-allowed; }
+    .btn-ack   { background: #d97706; border-color: #b45309; color: #fff; }
+    .btn-reset { background: #059669; border-color: #047857; color: #fff; }
+    .btn-sim-w { color: #fbbf24; border-color: rgba(245,158,11,0.35); padding: 6px 9px; font-size: 0.72rem; }
+    .btn-sim-e { color: #f87171; border-color: rgba(239,68,68,0.4);   padding: 6px 9px; font-size: 0.72rem; }
+
+    /* ===== 4. DẢI KPI TỐI GIẢN NGAY DƯỚI 3 TRẠM ===== */
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 12px;
+      margin-bottom: 12px;
     }
-    .modal-header {
+    @media (max-width: 900px) { .kpi-strip { grid-template-columns: repeat(2, 1fr); } }
+
+    .kpi-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      text-align: center;
+    }
+    .kpi-label {
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--sub);
+      margin-bottom: 4px;
+    }
+    .kpi-val {
+      font-family: var(--mono);
+      font-size: 1.4rem;
+      font-weight: 800;
+      color: #fff;
+    }
+
+    .top-cause-bar {
+      background: rgba(245, 158, 11, 0.08);
+      border: 1px solid rgba(245, 158, 11, 0.3);
+      border-radius: 8px;
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 0.84rem;
+      flex-wrap: wrap;
+    }
+    .top-cause-bar strong { color: #fbbf24; }
+
+    /* ===== 5. TAB BIỂU ĐỒ & NGUYÊN NHÂN ===== */
+    .panel-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 18px;
+      margin-bottom: 16px;
+    }
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .panel-title {
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: #fff;
+    }
+    .charts-2col {
+      display: grid;
+      grid-template-columns: 1.3fr 1fr;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 900px) { .charts-2col { grid-template-columns: 1fr; } }
+    .chart-box { position: relative; height: 260px; width: 100%; }
+
+    .rca-layout {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 20px;
+      align-items: center;
+    }
+    @media (max-width: 900px) { .rca-layout { grid-template-columns: 1fr; } }
+    .rca-list { display: flex; flex-direction: column; gap: 8px; max-height: 260px; overflow-y: auto; }
+    .rca-row {
+      background: var(--slot);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 12px;
+    }
+    .rca-row-top {
       display: flex;
       justify-content: space-between;
-      align-items: center;
-      margin-bottom: 14px;
+      font-size: 0.8rem;
+      margin-bottom: 5px;
+      gap: 8px;
     }
-    .modal-title {
-      font-family: var(--font-mono);
-      font-size: 0.95rem;
+    .rca-track { height: 6px; background: #1e293b; border-radius: 3px; overflow: hidden; }
+    .rca-fill  { height: 100%; border-radius: 3px; }
+
+    .pill-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    .pill {
+      font-family: var(--mono);
+      font-size: 0.72rem;
       font-weight: 700;
-      color: #ffffff;
-      text-transform: uppercase;
-    }
-    .modal-close {
-      background: none;
-      border: none;
-      color: #94a3b8;
-      font-size: 1.2rem;
+      padding: 4px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--slot);
+      color: var(--sub);
       cursor: pointer;
     }
+    .pill.active { background: var(--cyan); border-color: var(--cyan); color: #fff; }
 
-    .scada-footer {
-      margin-top: 20px;
-      padding-top: 10px;
-      border-top: 1px solid var(--border-steel);
-      text-align: center;
-      font-family: var(--font-mono);
-      font-size: 0.68rem;
-      color: var(--text-dim);
+    /* ===== 6. TAB NHẬT KÝ & LOG ===== */
+    .log-grid {
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 16px;
     }
+    @media (max-width: 960px) { .log-grid { grid-template-columns: 1fr; } }
+
+    .table-wrap { overflow-x: auto; max-height: 460px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+    th {
+      text-align: left; padding: 9px 10px; background: var(--slot); color: var(--sub);
+      font-size: 0.7rem; text-transform: uppercase; position: sticky; top: 0;
+      border-bottom: 1px solid var(--border);
+    }
+    td { padding: 8px 10px; border-bottom: 1px solid #1c2638; color: #e2e8f0; }
+    tr:hover td { background: rgba(255,255,255,0.02); }
+
+    .tag {
+      font-family: var(--mono); font-size: 0.68rem; font-weight: 700;
+      padding: 2px 6px; border-radius: 4px; display: inline-block;
+    }
+    .tag-line { background: rgba(168,85,247,0.16); color: #c084fc; }
+    .tag-st   { background: rgba(56,189,248,0.14); color: #38bdf8; }
+    .tag-emg  { background: rgba(239,68,68,0.18);  color: #f87171; }
+    .tag-warn { background: rgba(245,158,11,0.18); color: #fbbf24; }
+
+    .log-feed {
+      list-style: none; max-height: 460px; overflow-y: auto;
+      display: flex; flex-direction: column; gap: 6px;
+      font-family: var(--mono); font-size: 0.73rem;
+    }
+    .log-feed li {
+      padding: 6px 8px; background: var(--slot); border-radius: 5px;
+      border-left: 3px solid var(--border); color: #cbd5e1;
+    }
+    .log-feed li.emergency    { border-left-color: var(--red); }
+    .log-feed li.warning      { border-left-color: var(--amber); }
+    .log-feed li.acknowledged { border-left-color: var(--blue); }
+    .log-feed li.normal       { border-left-color: var(--green); }
+
+    .empty-msg { text-align: center; color: var(--sub); padding: 28px; font-style: italic; font-size: 0.82rem; }
+
+    /* MODAL */
+    .modal-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 999;
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+      opacity: 0; pointer-events: none; transition: opacity 0.18s;
+    }
+    .modal-overlay.active { opacity: 1; pointer-events: auto; }
+    .modal-box {
+      background: var(--surface); border: 1px solid var(--border); border-top: 3px solid var(--green);
+      border-radius: 10px; padding: 20px; max-width: 440px; width: 100%;
+    }
+    .modal-box h3 { font-size: 1rem; margin-bottom: 10px; }
+    .modal-box p  { font-size: 0.82rem; color: var(--sub); margin-bottom: 12px; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
   </style>
 </head>
 
 <body>
-  <div class="scada-terminal">
+  <div class="app">
 
-    <!-- ===== 1. SCADA TOP HEADER STRIP ===== -->
-    <header class="scada-topbar">
-      <div class="topbar-left">
-        <span class="unit-tag">HUIT • LINE 01 • MULTI-STATION</span>
-        <div class="scada-title-wrap">
-          <h1>SMART ANDON SCADA TERMINAL v3.0</h1>
-          <p>Hệ thống Giám sát &amp; Điều phối Dừng chuyền Sản xuất Đa trạm Thời gian thực — ST01 • ST02 • ST03</p>
-        </div>
+    <!-- 1. HEADER GỌN 1 DÒNG -->
+    <header class="topbar">
+      <div class="brand">
+        <span id="conn-dot" class="brand-dot"></span>
+        <h1>SMART ANDON</h1>
+        <span id="conn-text" class="brand-status">Đang kết nối...</span>
       </div>
-      <div class="topbar-right">
-        <div class="scada-clock" id="scada-system-clock">14:00:00 UTC+7</div>
-      </div>
+
+      <nav class="nav-tabs">
+        <button class="nav-tab active" data-tab="monitor" onclick="switchTab('monitor')">🏭 Giám sát Trạm</button>
+        <button class="nav-tab" data-tab="charts" onclick="switchTab('charts')">📊 Biểu đồ &amp; Nguyên nhân</button>
+        <button class="nav-tab" data-tab="history" onclick="switchTab('history')">📋 Nhật ký &amp; MQTT</button>
+      </nav>
+
+      <div id="clock" class="clock">00:00:00</div>
     </header>
 
-    <!-- ===== 2. TELEMETRY CONNECTION BAR ===== -->
-    <div id="conn-bar" class="conn-bar connecting">
-      <div class="conn-bar__left">
-        <span class="pilot-lamp"></span>
-        <span id="conn-text">Đang kết nối MQTT Broker (WSS 8884)...</span>
-      </div>
-      <div class="conn-bar__right">
-        <span id="hw-status-badge" class="hw-badge hw-online">⚡ ESP32 MULTI-NODE: ONLINE</span>
-        <div class="conn-bar__broker">
-          BROKER: broker.hivemq.com:8884/mqtt (Wildcard: line1/+/status)
-        </div>
-      </div>
+    <!-- CẢNH BÁO LEO THANG (CHỈ HIỆN KHI CÓ LỖI QUÁ 60s) -->
+    <div id="escalation-banner" class="escalation-banner">
+      <span>🚨 <strong>Leo thang sự cố:</strong> Có trạm gặp lỗi khẩn cấp quá 60 giây chưa được tiếp nhận!</span>
+      <button class="btn" onclick="document.getElementById('escalation-banner').style.display='none'">Đóng</button>
     </div>
 
-    <!-- ===== AUTO-ESCALATION ALERT BANNER ===== -->
-    <div id="escalation-banner" class="escalation-banner" style="display: none;">
-      <div class="escalation-banner__content">
-        <span>⚠️</span>
-        <div id="escalation-text">
-          <strong>CẢNH BÁO LEO THANG (AUTO-ESCALATION):</strong> Có sự cố khẩn cấp trên dây chuyền Line 1 chưa được Kỹ thuật viên tiếp nhận sau 60 giây!
-        </div>
-      </div>
-      <button class="btn-sm" onclick="dismissEscalation()">ĐÃ GHI NHẬN</button>
-    </div>
+    <!-- ==================== TAB 1: GIÁM SÁT TRẠM (MẶC ĐỊNH) ==================== -->
+    <section id="tab-monitor" class="tab-panel active">
 
-    <!-- ===== 3. MAIN DASHBOARD GRID ===== -->
-    <main class="dashboard-grid">
-
-      <!-- ===============================================================
-           KHỐI 1: DÀN 3 TRẠM SẢN XUẤT ĐA TRẠM (ST01, ST02, ST03)
-           =============================================================== -->
-      <section class="multi-station-section">
-
-        <!-- TRẠM ST01 -->
-        <div id="card-ST01" class="card station-card selected" data-status="NORMAL" onclick="selectStation('ST01')">
-          <div class="card__header">
-            <div class="card__title">TRẠM ST01 — CẤP PHÔI (FEEDER)</div>
-            <span class="card__badge-sub">LINE1_ST01</span>
-          </div>
-          <div class="station-card__body">
-            <div class="station-card__top">
-              <div class="station-card__left">
-                <div class="andon-tower-mimic">
-                  <div id="tower-red-ST01" class="tower-lamp lamp-red">RED</div>
-                  <div id="tower-yellow-ST01" class="tower-lamp lamp-yellow">YEL</div>
-                  <div id="tower-green-ST01" class="tower-lamp lamp-green active">GRN</div>
-                  <div class="tower-mount"></div>
-                  <div class="tower-base"></div>
-                </div>
-                <div class="station-info">
-                  <span class="station-info__tag">ZONE A • WORKCELL ST01</span>
-                  <div id="status-text-ST01" class="station-info__title">BÌNH THƯỜNG</div>
-                  <div id="issue-text-ST01" class="station-info__issue">Vận hành ổn định</div>
-                  <div id="tech-text-ST01" class="station-info__tech"></div>
-                  <div id="reason-text-ST01" class="station-info__reason"></div>
-                </div>
-              </div>
-              <div class="live-timer-box">
-                <div class="live-timer-box__label">DOWNTIME</div>
-                <div id="timer-wrap-ST01" class="live-timer">
-                  <span class="timer-dot"></span>
-                  <span id="timer-val-ST01">00:00</span>
-                </div>
-              </div>
-            </div>
-            <div class="station-card__actions" onclick="event.stopPropagation()">
-              <div class="sim-group">
-                <button class="mini-btn mini-btn--warn" onclick="simulateFault('ST01', 'WARNING')" title="Giả lập báo thiếu liệu trạm ST01">⚠️ Thiếu liệu</button>
-                <button class="mini-btn mini-btn--fail" onclick="simulateFault('ST01', 'EMERGENCY')" title="Giả lập báo lỗi máy trạm ST01">🚨 Lỗi máy</button>
-              </div>
-              <div class="act-group">
-                <button id="quick-ack-ST01" class="mini-btn mini-btn--ack" onclick="quickAck('ST01')" disabled>🔔 ACK</button>
-                <button id="quick-res-ST01" class="mini-btn mini-btn--res" onclick="openResetModal('ST01')" disabled>🔄 Reset</button>
-              </div>
-            </div>
-          </div>
+      <div class="toolbar">
+        <div class="status-chips">
+          <span class="chip emg">🔴 Khẩn cấp: <span id="cnt-emg">0</span></span>
+          <span class="chip warn">🟡 Cảnh báo: <span id="cnt-warn">0</span></span>
+          <span class="chip ack">🔵 Bảo trì: <span id="cnt-ack">0</span></span>
+          <span class="chip norm">🟢 Bình thường: <span id="cnt-norm">3</span></span>
+          <span class="chip off">⚫ Offline: <span id="cnt-off">0</span></span>
         </div>
 
-        <!-- TRẠM ST02 -->
-        <div id="card-ST02" class="card station-card" data-status="NORMAL" onclick="selectStation('ST02')">
-          <div class="card__header">
-            <div class="card__title">TRẠM ST02 — GIA CÔNG CNC</div>
-            <span class="card__badge-sub">LINE1_ST02</span>
-          </div>
-          <div class="station-card__body">
-            <div class="station-card__top">
-              <div class="station-card__left">
-                <div class="andon-tower-mimic">
-                  <div id="tower-red-ST02" class="tower-lamp lamp-red">RED</div>
-                  <div id="tower-yellow-ST02" class="tower-lamp lamp-yellow">YEL</div>
-                  <div id="tower-green-ST02" class="tower-lamp lamp-green active">GRN</div>
-                  <div class="tower-mount"></div>
-                  <div class="tower-base"></div>
-                </div>
-                <div class="station-info">
-                  <span class="station-info__tag">ZONE B • WORKCELL ST02</span>
-                  <div id="status-text-ST02" class="station-info__title">BÌNH THƯỜNG</div>
-                  <div id="issue-text-ST02" class="station-info__issue">Vận hành ổn định</div>
-                  <div id="tech-text-ST02" class="station-info__tech"></div>
-                  <div id="reason-text-ST02" class="station-info__reason"></div>
-                </div>
-              </div>
-              <div class="live-timer-box">
-                <div class="live-timer-box__label">DOWNTIME</div>
-                <div id="timer-wrap-ST02" class="live-timer">
-                  <span class="timer-dot"></span>
-                  <span id="timer-val-ST02">00:00</span>
-                </div>
-              </div>
-            </div>
-            <div class="station-card__actions" onclick="event.stopPropagation()">
-              <div class="sim-group">
-                <button class="mini-btn mini-btn--warn" onclick="simulateFault('ST02', 'WARNING')" title="Giả lập báo thiếu liệu trạm ST02">⚠️ Thiếu liệu</button>
-                <button class="mini-btn mini-btn--fail" onclick="simulateFault('ST02', 'EMERGENCY')" title="Giả lập báo lỗi máy trạm ST02">🚨 Lỗi máy</button>
-              </div>
-              <div class="act-group">
-                <button id="quick-ack-ST02" class="mini-btn mini-btn--ack" onclick="quickAck('ST02')" disabled>🔔 ACK</button>
-                <button id="quick-res-ST02" class="mini-btn mini-btn--res" onclick="openResetModal('ST02')" disabled>🔄 Reset</button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- TRẠM ST03 -->
-        <div id="card-ST03" class="card station-card" data-status="NORMAL" onclick="selectStation('ST03')">
-          <div class="card__header">
-            <div class="card__title">TRẠM ST03 — ĐÓNG GÓI &amp; QC</div>
-            <span class="card__badge-sub">LINE1_ST03</span>
-          </div>
-          <div class="station-card__body">
-            <div class="station-card__top">
-              <div class="station-card__left">
-                <div class="andon-tower-mimic">
-                  <div id="tower-red-ST03" class="tower-lamp lamp-red">RED</div>
-                  <div id="tower-yellow-ST03" class="tower-lamp lamp-yellow">YEL</div>
-                  <div id="tower-green-ST03" class="tower-lamp lamp-green active">GRN</div>
-                  <div class="tower-mount"></div>
-                  <div class="tower-base"></div>
-                </div>
-                <div class="station-info">
-                  <span class="station-info__tag">ZONE C • WORKCELL ST03</span>
-                  <div id="status-text-ST03" class="station-info__title">BÌNH THƯỜNG</div>
-                  <div id="issue-text-ST03" class="station-info__issue">Vận hành ổn định</div>
-                  <div id="tech-text-ST03" class="station-info__tech"></div>
-                  <div id="reason-text-ST03" class="station-info__reason"></div>
-                </div>
-              </div>
-              <div class="live-timer-box">
-                <div class="live-timer-box__label">DOWNTIME</div>
-                <div id="timer-wrap-ST03" class="live-timer">
-                  <span class="timer-dot"></span>
-                  <span id="timer-val-ST03">00:00</span>
-                </div>
-              </div>
-            </div>
-            <div class="station-card__actions" onclick="event.stopPropagation()">
-              <div class="sim-group">
-                <button class="mini-btn mini-btn--warn" onclick="simulateFault('ST03', 'WARNING')" title="Giả lập báo thiếu liệu trạm ST03">⚠️ Thiếu liệu</button>
-                <button class="mini-btn mini-btn--fail" onclick="simulateFault('ST03', 'EMERGENCY')" title="Giả lập báo lỗi máy trạm ST03">🚨 Lỗi máy</button>
-              </div>
-              <div class="act-group">
-                <button id="quick-ack-ST03" class="mini-btn mini-btn--ack" onclick="quickAck('ST03')" disabled>🔔 ACK</button>
-                <button id="quick-res-ST03" class="mini-btn mini-btn--res" onclick="openResetModal('ST03')" disabled>🔄 Reset</button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-      </section>
-
-      <!-- ===============================================================
-           KHỐI 2: ĐIỀU PHỐI BẢO TRÌ ĐA TRẠM (DISPATCH CONSOLE)
-           =============================================================== -->
-      <section class="card control-card">
-        <div class="card__header">
-          <div class="card__title">ĐIỀU PHỐI VẬN HÀNH &amp; BẢO TRÌ ĐA TRẠM</div>
-          <span class="card__badge-sub" id="dispatch-target-badge">TARGET: ST01</span>
-        </div>
-        <div class="control-body">
-          <div class="control-row">
-            <div class="form-group">
-              <label class="form-label" for="station-select">Trạm điều phối:</label>
-              <select id="station-select" class="form-select" onchange="selectStation(this.value)">
-                <option value="ST01">ST01 — Cấp phôi</option>
-                <option value="ST02">ST02 — Gia công CNC</option>
-                <option value="ST03">ST03 — Đóng gói &amp; QC</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label class="form-label" for="tech-select">Kỹ thuật viên điều động (ACK):</label>
-              <select id="tech-select" class="form-select">
-                <option value="Đặng Anh Khoa (Cơ khí)">Đặng Anh Khoa — KTV Cơ khí</option>
-                <option value="Lê Ngọc Mai (Tự động hóa)">Lê Ngọc Mai — KTV Tự động hóa</option>
-                <option value="Huỳnh Tấn Phát (Bảo trì cơ điện)">Huỳnh Tấn Phát — KTV Cơ điện</option>
-                <option value="Quản đốc trực ban">Quản đốc trực ca</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="control-buttons">
-            <button id="btn-ack" class="btn btn--ack" onclick="handleAckClick()" disabled>
-              🔔 TIẾP NHẬN (ACK)
-            </button>
-            <button id="btn-reset" class="btn btn--reset" onclick="openResetModal(selectedStation)" disabled>
-              🔄 KHÔI PHỤC (RESET)
-            </button>
-          </div>
-
-          <div class="station-interlock-strip">
-            <div><span class="interlock-dot"></span><span>INTERLOCK: ARMED</span></div>
-            <span id="interlock-status-label">ST01 • NORMAL (LOCKED)</span>
-          </div>
-        </div>
-      </section>
-
-      <!-- ===============================================================
-           KHỐI 3: THỐNG KÊ CHỈ SỐ LEAN KPIS (CÓ LỌC THEO TRẠM)
-           =============================================================== -->
-      <section class="card kpi-card">
-        <div class="card__header">
-          <div class="card__title">CHỈ SỐ HIỆU SUẤT VẬN HÀNH (LEAN TELEMETRY)</div>
-          <div class="filter-pills">
-            <button class="filter-pill active" data-filter="ALL" onclick="setFilterStation('ALL')">TẤT CẢ (LINE 1)</button>
-            <button class="filter-pill" data-filter="ST01" onclick="setFilterStation('ST01')">ST01</button>
-            <button class="filter-pill" data-filter="ST02" onclick="setFilterStation('ST02')">ST02</button>
-            <button class="filter-pill" data-filter="ST03" onclick="setFilterStation('ST03')">ST03</button>
-          </div>
-        </div>
-        <div class="kpi-body">
-          <div class="metrics-grid">
-            <div class="metric-box">
-              <div class="metric-box__label">MTTA GẦN NHẤT</div>
-              <div id="kpi-mtta" class="metric-box__value">—</div>
-              <div class="metric-box__unit">Thời gian tiếp nhận</div>
-            </div>
-            <div class="metric-box">
-              <div class="metric-box__label">DOWNTIME LẦN CUỐI</div>
-              <div id="kpi-downtime" class="metric-box__value">—</div>
-              <div class="metric-box__unit">Thời gian dừng máy</div>
-            </div>
-            <div class="metric-box">
-              <div class="metric-box__label">MTTR TRUNG BÌNH</div>
-              <div id="kpi-mttr" class="metric-box__value">—</div>
-              <div class="metric-box__unit">Khắc phục trung bình</div>
-            </div>
-            <div class="metric-box">
-              <div class="metric-box__label">TỶ LỆ KHẢ DỤNG</div>
-              <div id="kpi-availability" class="metric-box__value" style="color: var(--scada-normal);">100%</div>
-              <div class="metric-box__unit">OEE Availability</div>
-            </div>
-            <div class="metric-box">
-              <div class="metric-box__label">TỔNG SỰ CỐ</div>
-              <div id="kpi-total" class="metric-box__value">0</div>
-              <div class="metric-box__unit" id="kpi-total-sub">Toàn dây chuyền</div>
-            </div>
-          </div>
-          <div class="top-rca-strip">
-            <span class="top-rca-strip__label">🎯 NGUYÊN NHÂN LỖI HÀNG ĐẦU (TOP RCA):</span>
-            <span id="kpi-top-reason" class="top-rca-strip__val">Chưa có dữ liệu phân loại</span>
-          </div>
-        </div>
-      </section>
-
-      <!-- ===============================================================
-           KHỐI 3B: PHÂN TÍCH CHI TIẾT NGUYÊN NHÂN LỖI (ROOT CAUSE PARETO)
-           =============================================================== -->
-      <section class="card rca-card">
-        <div class="card__header">
-          <div class="card__title">PHÂN TÍCH CHI TIẾT NGUYÊN NHÂN LỖI (ROOT CAUSE ANALYSIS — PARETO)</div>
-          <span class="card__badge-sub" id="rca-filter-badge">PHẠM VI: TOÀN DÂY CHUYỀN (LINE 1)</span>
-        </div>
-        <div class="rca-grid">
-          <div class="rca-chart-wrap">
-            <canvas id="rcaParetoChart"></canvas>
-          </div>
-          <div id="rca-ranking-list" class="rca-list">
-            <div class="history-empty">Chưa có dữ liệu nguyên nhân lỗi trong CSDL</div>
-          </div>
-        </div>
-      </section>
-
-      <!-- ===============================================================
-           KHỐI 4: TRỰC QUAN HÓA BIỂU ĐỒ BAR & DOUGHNUT
-           =============================================================== -->
-      <section class="card chart-card--bar">
-        <div class="card__header">
-          <div class="card__title">PHÂN TÍCH DOWNTIME SỰ CỐ ĐA TRẠM</div>
-          <span class="card__badge-sub">TIME-SERIES BY STATION (SEC)</span>
-        </div>
-        <div class="chart-body">
-          <div class="chart-wrapper">
-            <canvas id="downtimeBarChart"></canvas>
-          </div>
-        </div>
-      </section>
-
-      <section class="card chart-card--doughnut">
-        <div class="card__header">
-          <div class="card__title">CƠ CẤU LỖI &amp; TỶ TRỌNG THEO TRẠM</div>
-          <span class="card__badge-sub" id="station-share-badge">ST01: 0 | ST02: 0 | ST03: 0</span>
-        </div>
-        <div class="chart-body">
-          <div class="chart-wrapper">
-            <canvas id="issueDoughnutChart"></canvas>
-          </div>
-        </div>
-      </section>
-
-      <!-- ===============================================================
-           KHỐI 5: BẢNG LỊCH SỬ SỰ CỐ ĐA TRẠM & LOG STREAM
-           =============================================================== -->
-      <section class="card table-card">
-        <div class="card__header">
-          <div class="card__title">NHẬT KÝ SỰ CỐ ĐA TRẠM (AUDIT TRAIL)</div>
-          <div style="display: flex; align-items: center; gap: 8px;">
-            <button class="btn-sm" onclick="exportToCSV()">📥 XUẤT CSV</button>
-            <span class="card__badge-sub">SQLITE LOG</span>
-          </div>
-        </div>
-        <div class="history-table-wrapper">
-          <table class="history-table">
-            <thead>
-              <tr>
-                <th>MÃ #</th>
-                <th>TRẠM</th>
-                <th>THỜI ĐIỂM</th>
-                <th>MỨC ĐỘ</th>
-                <th>PHÂN LOẠI</th>
-                <th>KỸ THUẬT VIÊN</th>
-                <th>NGUYÊN NHÂN (RCA)</th>
-                <th>MTTA</th>
-                <th>DOWNTIME</th>
-                <th>TRẠNG THÁI</th>
-              </tr>
-            </thead>
-            <tbody id="history-body">
-              <tr>
-                <td colspan="10" class="history-empty">Chưa có bản ghi sự cố trong CSDL</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section class="card log-card">
-        <div class="card__header">
-          <div class="card__title">LUỒNG GÓI TIN ĐA TRẠM (SCADA TELEMETRY)</div>
-          <span class="card__badge-sub">MQTT WILDCARD STREAM</span>
-        </div>
-        <ul id="event-log" class="log-list">
-          <li class="history-empty">Đang kết nối luồng telemetry từ các trạm ST01, ST02, ST03...</li>
-        </ul>
-      </section>
-
-    </main>
-
-    <!-- Modal Phân tích nguyên nhân gốc khi RESET -->
-    <div id="reset-modal" class="modal-overlay">
-      <div class="modal-box">
-        <div class="modal-header">
-          <h3 class="modal-title" id="reset-modal-title">Xác Nhận Khôi Phục Trạm ST01</h3>
-          <button class="modal-close" onclick="closeResetModal()">&times;</button>
-        </div>
-        <p style="font-size: 0.8rem; color: #94a3b8; margin-bottom: 14px;">
-          Chọn mã phân loại nguyên nhân gốc rễ (Root Cause Analysis - 5 Whys) để ghi nhận vào CSDL bảo trì:
-        </p>
-        <div class="form-group">
-          <label class="form-label" for="reason-select">Mã nguyên nhân sự cố (Root Cause Code):</label>
-          <select id="reason-select" class="form-select">
-            <option value="M01 - Kẹt cơ khí / Gãy dao cụ">M01 — Kẹt cơ khí / Gãy dao cụ</option>
-            <option value="M02 - Động cơ quá tải / Quá nhiệt">M02 — Động cơ quá tải / Quá nhiệt</option>
-            <option value="E01 - Cảm biến quang bị bẩn / Sai vị trí">E01 — Cảm biến quang bị bẩn / Sai vị trí</option>
-            <option value="E02 - Chập nguồn / Đứt cáp tín hiệu">E02 — Chập nguồn / Đứt cáp tín hiệu</option>
-            <option value="S01 - Hết phôi / Chờ tiếp liệu">S01 — Hết phôi / Chờ tiếp liệu</option>
-            <option value="O01 - Thao tác công nhân chưa chuẩn">O01 — Thao tác công nhân chưa chuẩn</option>
+        <div class="toolbar-controls">
+          <select id="tech-select" class="select-clean" title="Chọn Kỹ thuật viên tiếp nhận">
+            <option value="Đặng Anh Khoa (Cơ khí)">👷 Đặng Anh Khoa (Cơ khí)</option>
+            <option value="Lê Ngọc Mai (Tự động hóa)">👷 Lê Ngọc Mai (Tự động hóa)</option>
+            <option value="Huỳnh Tấn Phát (Bảo trì cơ điện)">👷 Huỳnh Tấn Phát (Cơ điện)</option>
+            <option value="Quản đốc trực ban">👷 Quản đốc trực ca</option>
+          </select>
+          <select id="filter-line" class="select-clean" onchange="selectLine()">
+            <option value="ALL">Tất cả chuyền</option>
+            <option value="line1">Chuyền: line1</option>
+          </select>
+          <select id="filter-status" class="select-clean" onchange="applyGridFilters()">
+            <option value="ALL">Mọi trạng thái</option>
+            <option value="EMERGENCY">Chỉ Khẩn cấp</option>
+            <option value="WARNING">Chỉ Cảnh báo</option>
+            <option value="ACKNOWLEDGED">Chỉ Đang sửa</option>
+            <option value="NORMAL">Chỉ Bình thường</option>
+            <option value="OFFLINE">Chỉ Offline</option>
           </select>
         </div>
-        <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px;">
-          <button class="btn-sm" style="padding: 8px 16px;" onclick="closeResetModal()">HỦY BỎ</button>
-          <button class="btn btn--reset" style="padding: 8px 16px; font-size: 0.78rem;" onclick="confirmReset()">
-            XÁC NHẬN KHÔI PHỤC
-          </button>
+      </div>
+
+      <!-- LƯỚI THẺ TRẠM ĐỘNG (TỰ XẾP EMERGENCY LÊN ĐẦU) -->
+      <div id="station-grid" class="station-grid"></div>
+
+      <!-- DẢI 5 CHỈ SỐ KPI NGẮN GỌN -->
+      <div class="kpi-strip">
+        <div class="kpi-box">
+          <div class="kpi-label">MTTA (Phản hồi)</div>
+          <div id="kpi-mtta" class="kpi-val">—</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-label" id="kpi-downtime-label">Downtime gần nhất</div>
+          <div id="kpi-downtime" class="kpi-val">—</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-label">MTTR trung bình</div>
+          <div id="kpi-mttr" class="kpi-val">—</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-label">Khả dụng (OEE)</div>
+          <div id="kpi-availability" class="kpi-val" style="color:var(--green);">100%</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-label">Tổng sự cố</div>
+          <div id="kpi-total" class="kpi-val">0</div>
         </div>
       </div>
-    </div>
 
-    <footer class="scada-footer">
-      SMART ANDON SCADA TERMINAL v3.0 • MULTI-STATION (ST01 • ST02 • ST03) • HUIT ADVANCED MANUFACTURING LAB
-    </footer>
+      <div class="top-cause-bar">
+        <div>🎯 <strong>Nguyên nhân lỗi nhiều nhất:</strong> <span id="kpi-top-reason">Chưa có dữ liệu</span></div>
+        <button class="btn" onclick="switchTab('charts')">Xem biểu đồ chi tiết →</button>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: BIỂU ĐỒ & NGUYÊN NHÂN ==================== -->
+    <section id="tab-charts" class="tab-panel">
+      <div class="panel-card" style="padding: 12px 16px; margin-bottom: 16px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+          <span class="panel-title">Bộ lọc thống kê theo trạm</span>
+          <div id="kpi-filter-pills" class="pill-row"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><span class="panel-title">Downtime của 10 sự cố gần nhất</span></div>
+        <div class="chart-box"><canvas id="downtimeChart"></canvas></div>
+      </div>
+
+      <div class="charts-2col">
+        <div class="panel-card" style="margin-bottom:0;">
+          <div class="panel-head"><span class="panel-title">So sánh MTTR &amp; Số sự cố giữa các trạm</span></div>
+          <div class="chart-box"><canvas id="mttrCompareChart"></canvas></div>
+        </div>
+
+        <div class="panel-card" style="margin-bottom:0;">
+          <div class="panel-head"><span class="panel-title">Cơ cấu loại lỗi (Máy hỏng / Thiếu liệu)</span></div>
+          <div class="chart-box"><canvas id="issueDoughnutChart"></canvas></div>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <div class="panel-head">
+          <span class="panel-title">Phân tích Nguyên nhân gốc (RCA Pareto)</span>
+          <span id="rca-scope" class="brand-status">Toàn hệ thống</span>
+        </div>
+        <div class="rca-layout">
+          <div class="chart-box"><canvas id="rcaParetoChart"></canvas></div>
+          <div id="rca-ranking-list" class="rca-list"><div class="empty-msg">Chưa có dữ liệu</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: NHẬT KÝ & MQTT ==================== -->
+    <section id="tab-history" class="tab-panel">
+      <div class="log-grid">
+        <div class="panel-card" style="margin-bottom:0;">
+          <div class="panel-head">
+            <span class="panel-title">Nhật ký sự cố (SQLite)</span>
+            <button class="btn btn-reset" onclick="exportToCSV()">📥 Xuất CSV</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Chuyền</th>
+                  <th>Trạm</th>
+                  <th>Thời điểm</th>
+                  <th>Mức độ</th>
+                  <th>KTV</th>
+                  <th>Nguyên nhân</th>
+                  <th>MTTA</th>
+                  <th>Downtime</th>
+                </tr>
+              </thead>
+              <tbody id="history-body">
+                <tr><td colspan="9" class="empty-msg">Đang chờ đồng bộ lịch sử...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel-card" style="margin-bottom:0;">
+          <div class="panel-head"><span class="panel-title">Luồng MQTT trực tiếp</span></div>
+          <ul id="event-log" class="log-feed">
+            <li class="empty-msg">Đang lắng nghe gói tin...</li>
+          </ul>
+        </div>
+      </div>
+    </section>
 
   </div>
 
-  <!-- ===================================================================
-       JAVASCRIPT LOGIC - MULTI-STATION MQTT, CHART.JS & CONTROLLER
-       =================================================================== -->
+  <!-- MODAL CHỌN NGUYÊN NHÂN KHI KHÔI PHỤC -->
+  <div id="reset-modal" class="modal-overlay">
+    <div class="modal-box">
+      <h3 id="reset-modal-title">Khôi phục trạm</h3>
+      <p>Chọn nguyên nhân gốc để lưu vào cơ sở dữ liệu:</p>
+      <select id="reason-select" class="select-clean" style="width:100%; padding:9px 10px;">
+        <option value="M01 - Kẹt cơ khí / Gãy dao cụ">M01 — Kẹt cơ khí / Gãy dao cụ</option>
+        <option value="M02 - Động cơ quá tải / Quá nhiệt">M02 — Động cơ quá tải / Quá nhiệt</option>
+        <option value="E01 - Cảm biến quang bị bẩn / Sai vị trí">E01 — Cảm biến quang bị bẩn / Sai vị trí</option>
+        <option value="E02 - Chập nguồn / Đứt cáp tín hiệu">E02 — Chập nguồn / Đứt cáp tín hiệu</option>
+        <option value="S01 - Hết phôi / Chờ tiếp liệu">S01 — Hết phôi / Chờ tiếp liệu</option>
+        <option value="O01 - Thao tác công nhân chưa chuẩn">O01 — Thao tác công nhân chưa chuẩn</option>
+      </select>
+      <div class="modal-actions">
+        <button class="btn" onclick="closeResetModal()">Hủy</button>
+        <button class="btn btn-reset" onclick="confirmReset()">Xác nhận</button>
+      </div>
+    </div>
+  </div>
+
   <script>
-    function updateClock() {
-      const now = new Date();
-      const el = document.getElementById('scada-system-clock');
-      if (el) {
-        el.textContent = now.toLocaleTimeString('vi-VN', { hour12: false }) + ' UTC+7';
+    setInterval(() => {
+      document.getElementById('clock').textContent = new Date().toLocaleTimeString('vi-VN', { hour12: false });
+    }, 1000);
+
+    function switchTab(name) {
+      document.querySelectorAll('.nav-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + name));
+      if (name === 'charts') {
+        setTimeout(() => {
+          mttrCompareChart?.resize();
+          doughnutChart?.resize();
+          downtimeChart?.resize();
+          rcaParetoChart?.resize();
+        }, 50);
       }
     }
-    setInterval(updateClock, 1000);
-    updateClock();
 
-    // 1. CẤU HÌNH MQTT ĐA TRẠM
     const MQTT_BROKER_URL = 'wss://broker.hivemq.com:8884/mqtt';
-    const STATIONS = ['ST01', 'ST02', 'ST03'];
+    const TOPIC_STATUS_WILDCARD   = 'andon/factory/+/+/status';
+    const TOPIC_PRESENCE_WILDCARD = 'andon/factory/+/+/presence';
+    const TOPIC_ANALYTICS         = 'andon/factory/analytics';
+    const TOPIC_HISTORY           = 'andon/factory/history';
 
-    const TOPIC_STATUS_WILDCARD = 'andon/factory/line1/+/status';
-    const TOPIC_ANALYTICS       = 'andon/factory/line1/analytics';
+    const SEVERITY_PRIORITY = { EMERGENCY: 0, WARNING: 1, ACKNOWLEDGED: 2, OFFLINE: 3, NORMAL: 4 };
+    const STATION_SUBTITLES = { ST01: 'Cấp phôi', ST02: 'Gia công CNC', ST03: 'Đóng gói & QC' };
+    const RCA_PALETTE = ['#ef4444', '#f59e0b', '#38bdf8', '#a855f7', '#10b981', '#ec4899', '#64748b'];
 
-    const COMMAND_TOPICS = {
-      ST01: 'andon/factory/line1/station1/command',
-      ST02: 'andon/factory/line1/station2/command',
-      ST03: 'andon/factory/line1/station3/command',
+    const STATUS_UI = {
+      NORMAL:       { label: 'BÌNH THƯỜNG', color: 'var(--green)', meta: 'Đang chạy ổn định' },
+      WARNING:      { label: 'THIẾU LIỆU',  color: 'var(--amber)', meta: 'Cần tiếp tế phôi' },
+      EMERGENCY:    { label: 'LỖI MÁY',     color: 'var(--red)',   meta: 'Dừng khẩn cấp' },
+      ACKNOWLEDGED: { label: 'ĐANG BẢO TRÌ',color: 'var(--blue)',  meta: 'KTV đang xử lý' },
+      OFFLINE:      { label: 'OFFLINE',     color: 'var(--muted)', meta: 'Mất kết nối' },
     };
 
-    // 2. DOM REFERENCES
-    const $connBar          = document.getElementById('conn-bar');
-    const $connText         = document.getElementById('conn-text');
-    const $hwBadge          = document.getElementById('hw-status-badge');
-    const $escalationBanner = document.getElementById('escalation-banner');
-    const $stationSelect    = document.getElementById('station-select');
-    const $techSelect       = document.getElementById('tech-select');
-    const $btnAck           = document.getElementById('btn-ack');
-    const $btnReset         = document.getElementById('btn-reset');
-    const $kpiMtta          = document.getElementById('kpi-mtta');
-    const $kpiDowntime      = document.getElementById('kpi-downtime');
-    const $kpiMttr          = document.getElementById('kpi-mttr');
-    const $kpiAvailability  = document.getElementById('kpi-availability');
-    const $kpiTotal         = document.getElementById('kpi-total');
-    const $kpiTotalSub      = document.getElementById('kpi-total-sub');
-    const $historyBody      = document.getElementById('history-body');
-    const $eventLog         = document.getElementById('event-log');
-    const $resetModal       = document.getElementById('reset-modal');
-    const $reasonSelect     = document.getElementById('reason-select');
-
-    // 3. TRẠNG THÁI ĐA TRẠM
-    let selectedStation = 'ST01';   // Trạm đang chọn trong bảng Điều phối
-    let filterStation   = 'ALL';    // Bộ lọc KPI & Bảng lịch sử ('ALL' | 'ST01' | 'ST02' | 'ST03')
-    let modalTargetStation = 'ST01';
-
-    const stationStates = {
-      ST01: { status: 'NORMAL', issueType: 'NONE', technician: '', timerStart: null },
-      ST02: { status: 'NORMAL', issueType: 'NONE', technician: '', timerStart: null },
-      ST03: { status: 'NORMAL', issueType: 'NONE', technician: '', timerStart: null },
-    };
-
+    const stationsMap = {};
+    let filterStationKey = 'ALL';
+    let modalTargetKey = 'line1/ST01';
     let lastAnalyticsData = null;
-    let allRecentHistory = [];
+    let allHistoryList = [];
     let currentExportHistory = [];
-    const MAX_LOG_ENTRIES = 60;
 
-    const STATUS_CONFIG = {
-      NORMAL: {
-        text:  'BÌNH THƯỜNG',
-        issue: 'Vận hành ổn định',
-        color: 'var(--scada-normal)',
-      },
-      WARNING: {
-        text:  'CẢNH BÁO — THIẾU LIỆU',
-        issue: 'Cần tiếp tế nguyên liệu',
-        color: 'var(--scada-warning)',
-      },
-      EMERGENCY: {
-        text:  'KHẨN CẤP — LỖI MÁY',
-        issue: 'Máy dừng hoạt động',
-        color: 'var(--scada-emergency)',
-      },
-      ACKNOWLEDGED: {
-        text:  'ĐANG BẢO TRÌ (ACK)',
-        issue: 'KTV đang xử lý sự cố',
-        color: 'var(--scada-ack)',
-      },
-      OFFLINE: {
-        text:  'MẤT KẾT NỐI',
-        issue: 'Thiết bị Offline',
-        color: 'var(--scada-offline)',
-      },
-    };
+    const $grid = document.getElementById('station-grid');
+    const $tech = document.getElementById('tech-select');
+    const $log  = document.getElementById('event-log');
+    const $hist = document.getElementById('history-body');
 
-    const ISSUE_LABELS = {
-      'NONE':         'Vận hành ổn định',
-      'MATERIAL_LOW': 'Thiếu nguyên liệu (Material Low)',
-      'MACHINE_FAIL': 'Lỗi máy hỏng (Machine Failure)',
-      'IN_REPAIR':    'Đang sửa chữa (In Maintenance)',
-    };
+    const safeId = k => k.replace(/[^a-zA-Z0-9_-]/g, '_');
+    const stationTopicSeg = s => /^ST\d+$/i.test(s) ? 'station' + parseInt(s.slice(2), 10) : s.toLowerCase();
 
-    // 4. ĐỒNG HỒ BẤM GIỜ ĐA TRẠM (CẬP NHẬT MỖI GIÂY CHO CẢ 3 TRẠM)
-    setInterval(function () {
+    function ensureStationCard(lineId, stationId) {
+      const key = `${lineId}/${stationId}`;
+      if (stationsMap[key]) return stationsMap[key];
+
+      const sid = safeId(key);
+      stationsMap[key] = { key, lineId, stationId, status: 'NORMAL', technician: '', lastReason: '', timerStart: null };
+
+      const card = document.createElement('div');
+      card.id = 'card-' + sid;
+      card.className = 'station-card';
+      card.dataset.key = key;
+      card.dataset.line = lineId;
+      card.dataset.status = 'NORMAL';
+      card.innerHTML = `
+        <div class="st-head">
+          <div class="st-name">
+            <span class="st-id">${escapeHtml(stationId)}</span>
+            <span class="st-sub">${escapeHtml(STATION_SUBTITLES[stationId] || 'Trạm sản xuất')}</span>
+          </div>
+          <span class="st-line-tag">${escapeHtml(lineId)}</span>
+        </div>
+
+        <div class="st-main">
+          <div class="st-left">
+            <div class="tower">
+              <div id="lamp-r-${sid}" class="lamp r"></div>
+              <div id="lamp-y-${sid}" class="lamp y"></div>
+              <div id="lamp-g-${sid}" class="lamp g on"></div>
+            </div>
+            <div class="st-state-wrap">
+              <div id="st-state-${sid}" class="st-state">BÌNH THƯỜNG</div>
+              <div id="st-meta-${sid}" class="st-meta">Đang chạy ổn định</div>
+              <div id="st-reason-${sid}" class="st-reason"></div>
+            </div>
+          </div>
+          <div id="st-timer-${sid}" class="st-timer">00:00</div>
+        </div>
+
+        <div class="st-actions">
+          <div class="btn-group">
+            <button class="btn btn-sim-w" onclick="simulateFault('${key}','WARNING')" title="Giả lập thiếu liệu">⚠️ Thiếu liệu</button>
+            <button class="btn btn-sim-e" onclick="simulateFault('${key}','EMERGENCY')" title="Giả lập lỗi máy">🚨 Lỗi máy</button>
+          </div>
+          <div class="btn-group">
+            <button id="btn-ack-${sid}" class="btn btn-ack" onclick="quickAck('${key}')" disabled>Tiếp nhận</button>
+            <button id="btn-res-${sid}" class="btn btn-reset" onclick="openResetModal('${key}')" disabled>Khôi phục</button>
+          </div>
+        </div>
+      `;
+      $grid.appendChild(card);
+      rebuildFilters();
+      updateCounts();
+      return stationsMap[key];
+    }
+
+    function rebuildFilters() {
+      const keys = Object.keys(stationsMap).sort();
+      const lines = [...new Set(keys.map(k => stationsMap[k].lineId))].sort();
+      const $lineSel = document.getElementById('filter-line');
+      const cur = $lineSel.value;
+      $lineSel.innerHTML = `<option value="ALL">Tất cả chuyền</option>` +
+        lines.map(l => `<option value="${l}" ${l === cur ? 'selected' : ''}>Chuyền: ${l}</option>`).join('');
+
+      document.getElementById('kpi-filter-pills').innerHTML =
+        `<button class="pill ${filterStationKey === 'ALL' ? 'active' : ''}" onclick="setFilterStation('ALL')">Tất cả</button>` +
+        keys.filter(k => cur === "ALL" || stationsMap[k].lineId === cur).map(k => `<button class="pill ${filterStationKey === k ? 'active' : ''}" onclick="setFilterStation('${k}')">${k}</button>`).join('');
+    }
+
+    function selectLine() {
+      filterStationKey = 'ALL';
+      rebuildFilters();
+      applyGridFilters();
+      refreshKpiAndPareto();
+      renderHistory();
+    }
+
+    function applyGridFilters() {
+      const lVal = document.getElementById('filter-line').value;
+      const sVal = document.getElementById('filter-status').value;
+      const cards = Array.from($grid.children);
+      cards.sort((a, b) => {
+        const pa = SEVERITY_PRIORITY[a.dataset.status] ?? 9;
+        const pb = SEVERITY_PRIORITY[b.dataset.status] ?? 9;
+        return pa !== pb ? pa - pb : (a.dataset.key || '').localeCompare(b.dataset.key || '');
+      });
+      cards.forEach((c, index) => {
+        const show = (lVal === 'ALL' || c.dataset.line === lVal) && (sVal === 'ALL' || c.dataset.status === sVal);
+        c.style.display = show ? '' : 'none';
+        const current = $grid.children[index];
+        if (current !== c) $grid.insertBefore(c, current || null);
+      });
+    }
+
+    function updateCounts() {
+      const c = { EMERGENCY: 0, WARNING: 0, ACKNOWLEDGED: 0, NORMAL: 0, OFFLINE: 0 };
+      Object.values(stationsMap).forEach(s => c[s.status] = (c[s.status] || 0) + 1);
+      document.getElementById('cnt-emg').textContent  = c.EMERGENCY;
+      document.getElementById('cnt-warn').textContent = c.WARNING;
+      document.getElementById('cnt-ack').textContent  = c.ACKNOWLEDGED;
+      document.getElementById('cnt-norm').textContent = c.NORMAL;
+      document.getElementById('cnt-off').textContent  = c.OFFLINE;
+    }
+
+    function updateStationUI(lineId, stationId, status, technician, activeDtSec, lastReason, refreshGrid = true) {
+      const statusChanged = stationsMap[`${lineId}/${stationId}`]?.status !== status;
+      const st = ensureStationCard(lineId, stationId);
+      const sid = safeId(st.key);
+      st.status = status;
+      if (technician !== undefined) st.technician = technician;
+      if (lastReason !== undefined) st.lastReason = lastReason;
+
+      if (status === 'WARNING' || status === 'EMERGENCY' || status === 'ACKNOWLEDGED') {
+        if (typeof activeDtSec === 'number' && activeDtSec > 0) st.timerStart = Date.now() - activeDtSec * 1000;
+        else if (!st.timerStart) st.timerStart = Date.now();
+      } else {
+        st.timerStart = null;
+      }
+
+      const ui = STATUS_UI[status] || STATUS_UI.OFFLINE;
+      document.getElementById('card-' + sid).dataset.status = status;
+
+      const $st = document.getElementById('st-state-' + sid);
+      $st.textContent = ui.label;
+      $st.style.color = ui.color;
+
+      document.getElementById('st-meta-' + sid).textContent =
+        st.technician ? ('👷 ' + st.technician) : ui.meta;
+
+      const $rs = document.getElementById('st-reason-' + sid);
+      $rs.textContent = st.lastReason ? ('Gần nhất: ' + st.lastReason) : '';
+      $rs.title = st.lastReason || '';
+
+      document.getElementById('lamp-r-' + sid).className = 'lamp r' + (status === 'EMERGENCY' ? ' on' : '');
+      document.getElementById('lamp-y-' + sid).className = 'lamp y' + (status === 'WARNING' ? ' pulse' : status === 'ACKNOWLEDGED' ? ' solid' : '');
+      document.getElementById('lamp-g-' + sid).className = 'lamp g' + (status === 'NORMAL' ? ' on' : '');
+
+      document.getElementById('btn-ack-' + sid).disabled = !(status === 'WARNING' || status === 'EMERGENCY');
+      document.getElementById('btn-res-' + sid).disabled = (status === 'NORMAL' || status === 'OFFLINE');
+
+      if (refreshGrid && statusChanged) {
+        updateCounts();
+        applyGridFilters();
+      }
+    }
+
+    setInterval(() => {
       const now = Date.now();
-      STATIONS.forEach(st => {
-        const stObj = stationStates[st];
-        const $wrap = document.getElementById('timer-wrap-' + st);
-        const $val  = document.getElementById('timer-val-' + st);
-        if (!$wrap || !$val) return;
-
-        if (stObj.timerStart) {
-          $wrap.classList.add('active');
-          const totalSec = Math.max(0, Math.floor((now - stObj.timerStart) / 1000));
-          const m = Math.floor(totalSec / 60);
-          const s = totalSec % 60;
-          $val.textContent = String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+      Object.values(stationsMap).forEach(st => {
+        const el = document.getElementById('st-timer-' + safeId(st.key));
+        if (!el) return;
+        if (st.timerStart) {
+          el.classList.add('active');
+          const sec = Math.max(0, Math.floor((now - st.timerStart) / 1000));
+          el.textContent = String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
         } else {
-          $wrap.classList.remove('active');
-          $val.textContent = '00:00';
+          el.classList.remove('active');
+          el.textContent = '00:00';
         }
       });
     }, 1000);
 
-    // 5. KHỞI TẠO BIỂU ĐỒ CHART.JS
-    let barChart = null;
-    let doughnutChart = null;
-    let rcaParetoChart = null;
-
-    const RCA_PALETTE = ['#ef4444', '#f59e0b', '#38bdf8', '#a855f7', '#10b981', '#ec4899', '#64748b'];
-
+    // CHARTS
+    let mttrCompareChart, doughnutChart, rcaParetoChart, downtimeChart;
     function initCharts() {
+      downtimeChart = new Chart(document.getElementById('downtimeChart'), {
+        type: 'bar',
+        data: { labels: [], datasets: [{ label: 'Downtime (s)', data: [], backgroundColor: '#38bdf8' }] },
+        options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
+      });
+
       Chart.defaults.color = '#94a3b8';
       Chart.defaults.font.family = "'JetBrains Mono', Consolas, monospace";
 
-      const ctxRca = document.getElementById('rcaParetoChart').getContext('2d');
-      rcaParetoChart = new Chart(ctxRca, {
+      mttrCompareChart = new Chart(document.getElementById('mttrCompareChart'), {
         type: 'bar',
         data: {
-          labels: ['Chưa có dữ liệu'],
-          datasets: [{
-            label: 'Số lần xảy ra',
-            data: [0],
-            backgroundColor: ['rgba(245, 158, 11, 0.7)'],
-            borderColor: ['#f59e0b'],
-            borderWidth: 1,
-            borderRadius: 2,
-          }]
+          labels: ['ST01', 'ST02', 'ST03'],
+          datasets: [
+            { label: 'MTTR (s)', data: [0, 0, 0], backgroundColor: 'rgba(56,189,248,0.7)', yAxisID: 'y' },
+            { label: 'Số sự cố', data: [0, 0, 0], backgroundColor: 'rgba(245,158,11,0.7)', yAxisID: 'y1' }
+          ]
         },
         options: {
-          indexAxis: 'y',
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: {
-            legend: { display: false },
-            tooltip: {
-              backgroundColor: '#0f172a',
-              borderColor: '#334155',
-              borderWidth: 1,
-              callbacks: {
-                label: function (context) {
-                  return `Số lần lỗi: ${context.parsed.x} lần`;
-                }
-              }
-            }
-          },
+          responsive: true, maintainAspectRatio: false,
           scales: {
-            x: {
-              beginAtZero: true,
-              ticks: { stepSize: 1, color: '#94a3b8', font: { size: 10 } },
-              grid: { color: 'rgba(255, 255, 255, 0.05)' },
-              title: { display: true, text: 'Số lần xảy ra', color: '#64748b', font: { size: 10 } }
-            },
-            y: {
-              ticks: { color: '#e2e8f0', font: { size: 10, weight: 600 } },
-              grid: { display: false }
-            }
+            y:  { beginAtZero: true, position: 'left',  grid: { color: 'rgba(255,255,255,0.05)' } },
+            y1: { beginAtZero: true, position: 'right', grid: { drawOnChartArea: false }, ticks: { stepSize: 1 } }
           }
         }
       });
 
-      const ctxBar = document.getElementById('downtimeBarChart').getContext('2d');
-      barChart = new Chart(ctxBar, {
-        type: 'bar',
-        data: {
-          labels: ['Chưa có dữ liệu'],
-          datasets: [{
-            label: 'Downtime (giây)',
-            data: [0],
-            backgroundColor: 'rgba(56, 189, 248, 0.45)',
-            borderColor: '#0284c7',
-            borderWidth: 1,
-            borderRadius: 2,
-          }]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: {
-            legend: {
-              display: true,
-              labels: { color: '#cbd5e1', font: { size: 11, weight: 600 } }
-            },
-            tooltip: {
-              backgroundColor: '#0f172a',
-              borderColor: '#334155',
-              borderWidth: 1,
-              callbacks: {
-                label: function (context) {
-                  return `Downtime: ${context.parsed.y}s (${formatDuration(context.parsed.y * 1000)})`;
-                }
-              }
-            }
-          },
-          scales: {
-            x: {
-              grid: { color: 'rgba(255, 255, 255, 0.05)' },
-              ticks: { color: '#94a3b8', font: { size: 10 } }
-            },
-            y: {
-              beginAtZero: true,
-              grid: { color: 'rgba(255, 255, 255, 0.05)' },
-              ticks: { color: '#64748b', font: { size: 10 } },
-              title: { display: true, text: 'Downtime (s)', color: '#475569', font: { size: 10 } }
-            }
-          }
-        }
-      });
-
-      const ctxDoughnut = document.getElementById('issueDoughnutChart').getContext('2d');
-      doughnutChart = new Chart(ctxDoughnut, {
+      doughnutChart = new Chart(document.getElementById('issueDoughnutChart'), {
         type: 'doughnut',
         data: {
-          labels: ['Lỗi máy (Machine Fail)', 'Thiếu nguyên liệu (Material Low)'],
-          datasets: [{
-            data: [0, 0],
-            backgroundColor: ['#ef4444', '#f59e0b'],
-            borderColor: '#0f141f',
-            borderWidth: 2,
-          }]
+          labels: ['Lỗi máy', 'Thiếu liệu'],
+          datasets: [{ data: [0, 0], backgroundColor: ['#ef4444', '#f59e0b'], borderColor: '#111827', borderWidth: 2 }]
         },
+        options: { responsive: true, maintainAspectRatio: false, cutout: '68%', plugins: { legend: { position: 'bottom' } } }
+      });
+
+      rcaParetoChart = new Chart(document.getElementById('rcaParetoChart'), {
+        type: 'bar',
+        data: { labels: ['—'], datasets: [{ data: [0], backgroundColor: ['#f59e0b'] }] },
         options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          cutout: '70%',
-          plugins: {
-            legend: {
-              position: 'bottom',
-              labels: { color: '#cbd5e1', padding: 12, font: { size: 11, weight: 600 } }
-            }
+          indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { beginAtZero: true, ticks: { stepSize: 1 }, grid: { color: 'rgba(255,255,255,0.05)' } },
+            y: { grid: { display: false }, ticks: { color: '#e2e8f0', font: { size: 11 } } }
           }
         }
       });
     }
 
-    // 6. KẾT NỐI MQTT
+    // MQTT
     let mqttClient = null;
-    const clientId = 'WebSCADA_Multi_' + Math.random().toString(36).substring(2, 9);
-
     function connectMQTT() {
-      setConnectionStatus('connecting', 'Đang kết nối MQTT Broker (WSS 8884)...');
-
-      try {
-        mqttClient = mqtt.connect(MQTT_BROKER_URL, {
-          clientId: clientId,
-          clean: true,
-          connectTimeout: 10000,
-          keepalive: 30,
-          reconnectPeriod: 5000,
-        });
-
-        mqttClient.on('connect', function () {
-          setConnectionStatus('connected', 'Đã kết nối Broker HiveMQ thành công (Chế độ Đa trạm)');
-          addLogEntry('cmd', 'Kết nối WSS sẵn sàng — Giám sát ST01, ST02, ST03');
-
-          mqttClient.subscribe(TOPIC_STATUS_WILDCARD, { qos: 0 });
-          mqttClient.subscribe(TOPIC_ANALYTICS, { qos: 0 });
-        });
-
-        mqttClient.on('offline', function () {
-          setConnectionStatus('disconnected', 'Mất kết nối MQTT Broker — đang tự động kết nối lại...');
-        });
-
-        mqttClient.on('error', function (err) {
-          setConnectionStatus('disconnected', 'Lỗi kết nối: ' + err.message);
-        });
-
-        mqttClient.on('message', onMessageArrived);
-      } catch (e) {
-        setConnectionStatus('disconnected', 'Lỗi khởi tạo MQTT: ' + e.message);
-      }
-    }
-
-    // 7. XỬ LÝ GÓI TIN MQTT ĐA TRẠM
-    function onMessageArrived(topic, message) {
-      try {
-        const payload = JSON.parse(message.toString());
-
-        if (topic.endsWith('/status')) {
-          const { station_id, status, issue_type, technician, buffered } = payload;
-
-          if (status === 'OFFLINE') {
-            $hwBadge.className = 'hw-badge hw-offline';
-            $hwBadge.textContent = '⚡ ESP32: OFFLINE (LWT)';
-            const targets = (station_id && STATIONS.includes(station_id)) ? [station_id] : STATIONS;
-            targets.forEach(st => updateSingleStationUI(st, 'OFFLINE', 'HARDWARE_DISCONNECTED', ''));
-            addLogEntry('emergency', `[LWT] Phần cứng ESP32 (${station_id || 'ALL'}) đã mất kết nối!`);
-            return;
-          }
-
-          if (!STATIONS.includes(station_id) || !status) return;
-
-          $hwBadge.className = 'hw-badge hw-online';
-          $hwBadge.textContent = '⚡ ESP32 MULTI-NODE: ONLINE';
-
-          const prevStatus = stationStates[station_id].status;
-          updateSingleStationUI(station_id, status, issue_type, technician || '');
-
-          if (prevStatus !== status) {
-            const issueLabel = ISSUE_LABELS[issue_type] || issue_type;
-            const techLabel = technician ? ` | KTV: ${technician}` : '';
-            const bufLabel  = buffered ? ' [Flash Sync]' : '';
-            addLogEntry(status.toLowerCase(), `[${station_id}] ${status} | ${issueLabel}${techLabel}${bufLabel}`);
-          }
-        }
-
-        else if (topic === TOPIC_ANALYTICS) {
-          lastAnalyticsData = payload;
-
-          if (payload.escalated) {
-            $escalationBanner.style.display = 'flex';
-          } else {
-            $escalationBanner.style.display = 'none';
-          }
-
-          if (payload.hardware_online === false) {
-            $hwBadge.className = 'hw-badge hw-offline';
-            $hwBadge.textContent = '⚡ ESP32: OFFLINE';
-          } else if (payload.hardware_online === true) {
-            $hwBadge.className = 'hw-badge hw-online';
-            $hwBadge.textContent = '⚡ ESP32 MULTI-NODE: ONLINE';
-          }
-
-          // Đồng bộ trạng thái từng trạm từ gói Analytics
-          if (payload.stations) {
-            STATIONS.forEach(st => {
-              const info = payload.stations[st];
-              if (info && info.status) {
-                updateSingleStationUI(st, info.status, info.issue_type, info.technician || '', info.active_downtime);
-              }
-              const $rEl = document.getElementById('reason-text-' + st);
-              if ($rEl) {
-                $rEl.textContent = (info && info.last_reason) ? ('🔍 Lỗi gần nhất: ' + info.last_reason) : '';
-                $rEl.title = (info && info.last_reason) ? info.last_reason : '';
-              }
-            });
-          }
-
-          if (payload.station_breakdown) {
-            const sb = payload.station_breakdown;
-            const badgeEl = document.getElementById('station-share-badge');
-            if (badgeEl) {
-              badgeEl.textContent = `ST01: ${sb.ST01 || 0} | ST02: ${sb.ST02 || 0} | ST03: ${sb.ST03 || 0}`;
-            }
-          }
-
-          if (payload.breakdown) updateDoughnutChart(payload.breakdown);
-          if (payload.recent_history) {
-            allRecentHistory = payload.recent_history;
-          }
-          refreshFilteredView();
-        }
-      } catch (e) {
-        console.warn('Gói tin không hợp lệ:', e.message);
-      }
-    }
-
-    // 8. CẬP NHẬT GIAO DIỆN TỪNG TRẠM (ST01, ST02, ST03)
-    function updateSingleStationUI(stationId, status, issueType, technician, activeDowntimeSec) {
-      if (!STATIONS.includes(stationId)) return;
-
-      const stObj = stationStates[stationId];
-      stObj.status = status;
-      stObj.issueType = issueType || 'NONE';
-      if (technician !== undefined) stObj.technician = technician;
-
-      // Quản lý đồng hồ bấm giờ Downtime của trạm
-      if (status === 'WARNING' || status === 'EMERGENCY' || status === 'ACKNOWLEDGED') {
-        if (typeof activeDowntimeSec === 'number' && activeDowntimeSec > 0) {
-          stObj.timerStart = Date.now() - (activeDowntimeSec * 1000);
-        } else if (!stObj.timerStart) {
-          stObj.timerStart = Date.now();
-        }
-      } else {
-        stObj.timerStart = null;
-      }
-
-      const config = STATUS_CONFIG[status] || STATUS_CONFIG.OFFLINE;
-      const $card   = document.getElementById('card-' + stationId);
-      const $title  = document.getElementById('status-text-' + stationId);
-      const $issue  = document.getElementById('issue-text-' + stationId);
-      const $tech   = document.getElementById('tech-text-' + stationId);
-      const $qAck   = document.getElementById('quick-ack-' + stationId);
-      const $qRes   = document.getElementById('quick-res-' + stationId);
-
-      if ($card)  $card.dataset.status = status;
-      if ($title) {
-        $title.textContent = config.text;
-        $title.style.color = config.color;
-      }
-      if ($issue) {
-        $issue.textContent = ISSUE_LABELS[issueType] || config.issue;
-      }
-      if ($tech) {
-        $tech.textContent = stObj.technician ? ('👷 KTV: ' + stObj.technician) : '';
-      }
-
-      // Đèn tháp 3 tầng của trạm
-      const $red = document.getElementById('tower-red-' + stationId);
-      const $yel = document.getElementById('tower-yellow-' + stationId);
-      const $grn = document.getElementById('tower-green-' + stationId);
-      if ($red && $yel && $grn) {
-        $red.className = 'tower-lamp lamp-red';
-        $yel.className = 'tower-lamp lamp-yellow';
-        $grn.className = 'tower-lamp lamp-green';
-
-        if (status === 'NORMAL') {
-          $grn.classList.add('active');
-        } else if (status === 'WARNING') {
-          $yel.classList.add('active-pulse');
-        } else if (status === 'EMERGENCY') {
-          $red.classList.add('active');
-        } else if (status === 'ACKNOWLEDGED') {
-          $yel.classList.add('active-solid');
-        }
-      }
-
-      // Nút nhanh trên thẻ trạm
-      if ($qAck) $qAck.disabled = !(status === 'WARNING' || status === 'EMERGENCY');
-      if ($qRes) $qRes.disabled = (status === 'NORMAL' || status === 'OFFLINE');
-
-      // Nếu trạm này đang được chọn ở bảng Điều phối chính thì cập nhật trạng thái khóa nút
-      if (stationId === selectedStation) {
-        updateDispatchConsoleButtons();
-      }
-    }
-
-    function selectStation(stationId) {
-      if (!STATIONS.includes(stationId)) return;
-      selectedStation = stationId;
-
-      STATIONS.forEach(st => {
-        const $c = document.getElementById('card-' + st);
-        if ($c) $c.classList.toggle('selected', st === stationId);
+      setConn('connecting', 'Đang kết nối...');
+      mqttClient = mqtt.connect(MQTT_BROKER_URL, {
+        clientId: 'WebSCADA_Clean_' + Math.random().toString(36).slice(2, 9),
+        clean: true, connectTimeout: 10000, keepalive: 30, reconnectPeriod: 5000
       });
-
-      if ($stationSelect && $stationSelect.value !== stationId) {
-        $stationSelect.value = stationId;
-      }
-      const badge = document.getElementById('dispatch-target-badge');
-      if (badge) badge.textContent = 'TARGET: ' + stationId;
-
-      updateDispatchConsoleButtons();
-    }
-
-    function updateDispatchConsoleButtons() {
-      const st = stationStates[selectedStation].status;
-      $btnAck.disabled   = !(st === 'WARNING' || st === 'EMERGENCY');
-      $btnReset.disabled = (st === 'NORMAL' || st === 'OFFLINE');
-
-      const lbl = document.getElementById('interlock-status-label');
-      if (lbl) {
-        lbl.textContent = `${selectedStation} • ${st} (${$btnReset.disabled ? 'LOCKED' : 'READY'})`;
-      }
-    }
-
-    // 9. ĐIỀU KHIỂN ACK / RESET / GIẢ LẬP ĐA TRẠM
-    function handleAckClick() {
-      quickAck(selectedStation);
-    }
-
-    function quickAck(stationId) {
-      selectStation(stationId);
-      const tech = $techSelect ? $techSelect.value : 'KTV Trực Tiếp';
-      sendCommand(stationId, 'ACKNOWLEDGE', '', tech);
-      updateSingleStationUI(stationId, 'ACKNOWLEDGED', 'IN_REPAIR', tech);
-      addLogEntry('acknowledged', `[DISPATCH] Tiếp nhận sự cố trạm ${stationId} | KTV: ${tech}`);
-    }
-
-    function openResetModal(stationId) {
-      const target = stationId || selectedStation;
-      selectStation(target);
-      modalTargetStation = target;
-      const titleEl = document.getElementById('reset-modal-title');
-      if (titleEl) titleEl.textContent = 'Xác Nhận Khôi Phục Trạm ' + target;
-      if ($resetModal) $resetModal.classList.add('active');
-    }
-
-    function closeResetModal() {
-      if ($resetModal) $resetModal.classList.remove('active');
-    }
-
-    function confirmReset() {
-      const reason = $reasonSelect ? $reasonSelect.value : 'M01 - Kẹt cơ khí / Gãy dao cụ';
-      const target = modalTargetStation;
-      sendCommand(target, 'RESET', reason, '');
-      closeResetModal();
-      updateSingleStationUI(target, 'NORMAL', 'NONE', '');
-      addLogEntry('normal', `[RESTORE] Khôi phục trạm ${target} | RCA: ${reason}`);
-    }
-
-    function simulateFault(stationId, severity) {
-      selectStation(stationId);
-      const cmd = severity === 'EMERGENCY' ? 'TRIGGER_EMERGENCY' : 'TRIGGER_WARNING';
-      const issue = severity === 'EMERGENCY' ? 'MACHINE_FAIL' : 'MATERIAL_LOW';
-      sendCommand(stationId, cmd, '', '', issue);
-      updateSingleStationUI(stationId, severity, issue, '');
-      addLogEntry(severity.toLowerCase(), `[SIMULATE] Kích hoạt ${severity} cho trạm ${stationId}`);
-    }
-
-    function sendCommand(stationId, command, reasonCode = '', technician = '', issueType = '') {
-      if (!mqttClient || !mqttClient.connected) {
-        addLogEntry('emergency', 'Chưa kết nối MQTT Broker, không thể gửi lệnh');
-        return;
-      }
-
-      const payloadObj = {
-        command: command,
-        station_id: stationId,
-      };
-      if (technician) payloadObj.technician = technician;
-      if (reasonCode) payloadObj.reason_code = reasonCode;
-      if (issueType)  payloadObj.issue_type = issueType;
-
-      const topic = COMMAND_TOPICS[stationId] || COMMAND_TOPICS.ST01;
-      mqttClient.publish(topic, JSON.stringify(payloadObj), { qos: 0 });
-    }
-
-    function dismissEscalation() {
-      $escalationBanner.style.display = 'none';
-    }
-
-    // 10. LỌC THEO TRẠM & CẬP NHẬT KPI / BIỂU ĐỒ / BẢNG LỊCH SỬ
-    function setFilterStation(filter) {
-      filterStation = filter;
-      document.querySelectorAll('.filter-pill').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.filter === filter);
+      mqttClient.on('connect', () => {
+        setConn('connected', 'Online • HiveMQ');
+        mqttClient.subscribe(TOPIC_STATUS_WILDCARD);
+        mqttClient.subscribe(TOPIC_PRESENCE_WILDCARD);
+        mqttClient.subscribe(TOPIC_ANALYTICS);
+        mqttClient.subscribe(TOPIC_HISTORY);
       });
-      if (filter !== 'ALL') {
-        selectStation(filter);
-      }
-      refreshFilteredView();
+      mqttClient.on('offline', () => setConn('disconnected', 'Mất kết nối'));
+      mqttClient.on('message', onMqttMessage);
     }
 
-    function refreshFilteredView() {
+    function onMqttMessage(topic, message) {
+      try {
+        const p = JSON.parse(message.toString());
+        if (topic.endsWith('/presence')) {
+          const lineId = p.line_id || topic.split('/')[2] || 'line1';
+          if (p.station_id && (p.online === false || p.status === 'OFFLINE')) {
+            updateStationUI(lineId, p.station_id, 'OFFLINE', '');
+            addLog('emergency', `[LWT] ${lineId}/${p.station_id} OFFLINE`);
+          }
+        } else if (topic.endsWith('/status')) {
+          const lineId = p.line_id || topic.split('/')[2] || 'line1';
+          if (!p.station_id || !p.status) return;
+          const prev = stationsMap[`${lineId}/${p.station_id}`]?.status;
+          updateStationUI(lineId, p.station_id, p.status, p.technician || '');
+          if (prev !== p.status) addLog(p.status.toLowerCase(), `[${lineId}/${p.station_id}] ${p.status}`);
+        } else if (topic === TOPIC_ANALYTICS) {
+          lastAnalyticsData = p;
+          document.getElementById('escalation-banner').style.display = p.escalated ? 'flex' : 'none';
+          if (p.stations) {
+            Object.values(p.stations).forEach(i =>
+              updateStationUI(i.line_id, i.station_id, i.status, i.technician || '', i.active_downtime, i.last_reason || '', false)
+            );
+            updateCounts();
+            applyGridFilters();
+            const list = Object.values(p.stations).sort((a, b) => a.key.localeCompare(b.key));
+            mttrCompareChart.data.labels = list.map(s => s.key);
+            mttrCompareChart.data.datasets[0].data = list.map(s => s.avg_mttr || 0);
+            mttrCompareChart.data.datasets[1].data = list.map(s => s.incident_count || 0);
+            mttrCompareChart.update();
+          }
+          if (p.breakdown) {
+            doughnutChart.data.datasets[0].data = [p.breakdown.MACHINE_FAIL || 0, p.breakdown.MATERIAL_LOW || 0];
+            doughnutChart.update();
+          }
+          refreshKpiAndPareto();
+        } else if (topic === TOPIC_HISTORY && Array.isArray(p.recent_history)) {
+          allHistoryList = p.recent_history;
+          renderHistory();
+        }
+      } catch (e) {}
+    }
+
+    function setFilterStation(k) {
+      filterStationKey = k;
+      rebuildFilters();
+      refreshKpiAndPareto();
+      renderHistory();
+    }
+
+    function refreshKpiAndPareto() {
       if (!lastAnalyticsData) return;
+      const line = document.getElementById('filter-line').value;
+      const scope = lastAnalyticsData.stations?.[filterStationKey]
+        || lastAnalyticsData.line_metrics?.[line] || lastAnalyticsData;
+      const {mtta, current_downtime: dt, avg_mttr: mttr, incident_count: total,
+             reason_pareto: pareto = [], top_reason: top} = scope;
+      document.getElementById('rca-scope').textContent =
+        filterStationKey !== 'ALL' ? filterStationKey : line === 'ALL' ? 'Toàn hệ thống' : line;
+      document.getElementById('kpi-downtime-label').textContent =
+        scope.total_downtime === undefined ? 'Downtime gần nhất' : 'Tổng Downtime';
 
-      let activePareto = [];
-      let activeTopReason = null;
-      const $rcaBadge = document.getElementById('rca-filter-badge');
+      document.getElementById('kpi-mtta').textContent = mtta > 0 ? fmtDur(mtta * 1000) : '0s';
+      document.getElementById('kpi-downtime').textContent = (scope.total_downtime ?? dt) > 0 ? fmtDur((scope.total_downtime ?? dt) * 1000) : '0s';
+      document.getElementById('kpi-mttr').textContent = mttr > 0 ? fmtDur(mttr * 1000) : '0s';
+      document.getElementById('kpi-availability').textContent = (lastAnalyticsData.availability ?? 100).toFixed(1) + '%';
+      document.getElementById('kpi-total').textContent = total;
+      document.getElementById('kpi-top-reason').textContent = top
+        ? `${top.reason} (${top.count} lần • ${top.pct}% • ${fmtDur(top.downtime * 1000)})`
+        : 'Chưa có dữ liệu';
 
-      if (filterStation === 'ALL') {
-        updateKPIReadouts(
-          lastAnalyticsData.current_downtime,
-          lastAnalyticsData.mtta,
-          lastAnalyticsData.avg_mttr,
-          lastAnalyticsData.incident_count,
-          lastAnalyticsData.availability,
-          'Toàn dây chuyền (ST01-03)'
-        );
-        activePareto = lastAnalyticsData.reason_pareto || [];
-        activeTopReason = lastAnalyticsData.top_reason || null;
-        if ($rcaBadge) $rcaBadge.textContent = 'PHẠM VI: TOÀN DÂY CHUYỀN (LINE 1)';
-      } else {
-        const stInfo = lastAnalyticsData.stations && lastAnalyticsData.stations[filterStation];
-        if (stInfo) {
-          updateKPIReadouts(
-            stInfo.current_downtime,
-            stInfo.mtta,
-            stInfo.avg_mttr,
-            stInfo.incident_count,
-            lastAnalyticsData.availability,
-            'Trạm ' + filterStation
-          );
-          activePareto = stInfo.reason_pareto || [];
-          activeTopReason = stInfo.top_reason || null;
-        }
-        if ($rcaBadge) $rcaBadge.textContent = 'PHẠM VI: TRẠM ' + filterStation;
-      }
-
-      const $topEl = document.getElementById('kpi-top-reason');
-      if ($topEl) {
-        if (activeTopReason) {
-          $topEl.textContent = `${activeTopReason.reason} — ${activeTopReason.count} lần (${activeTopReason.pct}% | Tổng ${formatDuration(activeTopReason.downtime * 1000)})`;
-        } else {
-          $topEl.textContent = 'Chưa có dữ liệu phân loại';
-        }
-      }
-
-      renderReasonPareto(activePareto);
-
-      const filteredHistory = filterStation === 'ALL'
-        ? allRecentHistory
-        : allRecentHistory.filter(item => item.station_id === filterStation);
-
-      updateBarChartAndHistory(filteredHistory);
-    }
-
-    function renderReasonPareto(paretoList) {
       const $list = document.getElementById('rca-ranking-list');
-      if (!rcaParetoChart || !$list) return;
-
-      if (!paretoList || paretoList.length === 0) {
-        rcaParetoChart.data.labels = ['Chưa có dữ liệu'];
-        rcaParetoChart.data.datasets[0].data = [0];
-        rcaParetoChart.data.datasets[0].backgroundColor = ['rgba(100, 116, 139, 0.4)'];
-        rcaParetoChart.data.datasets[0].borderColor = ['#64748b'];
-        rcaParetoChart.update();
-        $list.innerHTML = '<div class="history-empty">Chưa có dữ liệu nguyên nhân lỗi cho phạm vi này</div>';
+      if (!pareto.length) {
+        rcaParetoChart.data.labels = ['—']; rcaParetoChart.data.datasets[0].data = [0]; rcaParetoChart.update();
+        $list.innerHTML = '<div class="empty-msg">Chưa có dữ liệu nguyên nhân</div>';
         return;
       }
-
-      const shortLabels = paretoList.map(item =>
-        item.reason.length > 26 ? item.reason.slice(0, 25) + '…' : item.reason
-      );
-      const counts = paretoList.map(item => item.count);
-      const colors = paretoList.map((_, idx) => RCA_PALETTE[idx % RCA_PALETTE.length]);
-
-      rcaParetoChart.data.labels = shortLabels;
+      const counts = pareto.map(i => i.count);
+      const colors = pareto.map((_, idx) => RCA_PALETTE[idx % RCA_PALETTE.length]);
+      rcaParetoChart.data.labels = pareto.map(i => i.reason.length > 26 ? i.reason.slice(0, 25) + '…' : i.reason);
       rcaParetoChart.data.datasets[0].data = counts;
-      rcaParetoChart.data.datasets[0].backgroundColor = colors.map(c => c + 'bb');
-      rcaParetoChart.data.datasets[0].borderColor = colors;
+      rcaParetoChart.data.datasets[0].backgroundColor = colors;
       rcaParetoChart.update();
 
-      const maxCount = Math.max(...counts, 1);
-      $list.innerHTML = paretoList.map((item, idx) => {
-        const color = RCA_PALETTE[idx % RCA_PALETTE.length];
-        const barWidth = Math.max(8, Math.round((item.count / maxCount) * 100));
-        return `
-          <div class="rca-item">
-            <div class="rca-item__top">
-              <div class="rca-item__name">
-                <span class="rca-rank">#${idx + 1}</span>
-                <span>${escapeHtml(item.reason)}</span>
-              </div>
-              <div class="rca-item__meta">
-                <strong>${item.count} lần</strong> (${item.pct}%) • ${formatDuration(item.downtime * 1000)}
-              </div>
-            </div>
-            <div class="rca-bar-track">
-              <div class="rca-bar-fill" style="width:${barWidth}%; background:${color};"></div>
-            </div>
+      const maxC = Math.max(...counts, 1);
+      $list.innerHTML = pareto.map((i, idx) => `
+        <div class="rca-row">
+          <div class="rca-row-top">
+            <span><strong>#${idx + 1}</strong> ${escapeHtml(i.reason)}</span>
+            <span style="font-family:var(--mono); color:var(--blue);">${i.count} lần (${i.pct}%) • ${fmtDur(i.downtime * 1000)}</span>
           </div>
-        `;
-      }).join('');
+          <div class="rca-track"><div class="rca-fill" style="width:${Math.max(8, Math.round(i.count / maxC * 100))}%; background:${colors[idx]};"></div></div>
+        </div>
+      `).join('');
     }
 
-    function updateKPIReadouts(currentDowntime, mtta, avgMttr, incidentCount, availability, subText) {
-      if (mtta !== null && mtta !== undefined) {
-        $kpiMtta.textContent = mtta > 0 ? formatDuration(mtta * 1000) : '0s';
-      }
-      if (currentDowntime !== null && currentDowntime !== undefined) {
-        $kpiDowntime.textContent = currentDowntime > 0 ? formatDuration(currentDowntime * 1000) : '0s';
-      }
-      if (avgMttr !== null && avgMttr !== undefined) {
-        $kpiMttr.textContent = avgMttr > 0 ? formatDuration(avgMttr * 1000) : '0s';
-      }
-      if (availability !== null && availability !== undefined) {
-        $kpiAvailability.textContent = availability.toFixed(1) + '%';
-      }
-      if (incidentCount !== null && incidentCount !== undefined) {
-        $kpiTotal.textContent = incidentCount;
-      }
-      if ($kpiTotalSub && subText) {
-        $kpiTotalSub.textContent = subText;
-      }
-    }
+    function renderHistory() {
+      const line = document.getElementById('filter-line').value;
+      const list = allHistoryList.filter(i =>
+        (line === 'ALL' || i.line_id === line) &&
+        (filterStationKey === 'ALL' || `${i.line_id}/${i.station_id}` === filterStationKey)
+      );
+      const recent = list.slice(-10);
+      downtimeChart.data.labels = recent.map(i => `${i.line_id}/${i.station_id} #${i.id}`);
+      downtimeChart.data.datasets[0].data = recent.map(i => i.downtime);
+      downtimeChart.update();
+      currentExportHistory = list;
 
-    function updateDoughnutChart(breakdown) {
-      if (!doughnutChart) return;
-      const failCount = breakdown.MACHINE_FAIL || breakdown.machine_fail || 0;
-      const matCount  = breakdown.MATERIAL_LOW || breakdown.material_low || 0;
-      doughnutChart.data.datasets[0].data = [failCount, matCount];
-      doughnutChart.update();
-    }
-
-    function updateBarChartAndHistory(historyList) {
-      if (!barChart) return;
-      currentExportHistory = historyList || [];
-
-      if (currentExportHistory.length === 0) {
-        barChart.data.labels = ['Chưa có dữ liệu'];
-        barChart.data.datasets[0].data = [0];
-      } else {
-        barChart.data.labels = currentExportHistory.map(item => `${item.station_id || 'ST01'} #${item.id}`);
-        barChart.data.datasets[0].data = currentExportHistory.map(item => item.downtime || 0);
-      }
-      barChart.update();
-      renderHistoryTable(currentExportHistory);
-    }
-
-    function renderHistoryTable(list) {
-      if (!list || list.length === 0) {
-        $historyBody.innerHTML = '<tr><td colspan="10" class="history-empty">Chưa có bản ghi sự cố cho bộ lọc này</td></tr>';
+      if (!list.length) {
+        $hist.innerHTML = '<tr><td colspan="9" class="empty-msg">Chưa có bản ghi</td></tr>';
         return;
       }
-
-      $historyBody.innerHTML = list.slice().reverse().map(item => {
-        const badgeClass = item.severity === 'EMERGENCY' ? 'emergency' : 'warning';
-        const sevLabel   = item.severity === 'EMERGENCY' ? 'KHẨN CẤP' : 'CẢNH BÁO';
-        const issueLabel = ISSUE_LABELS[item.issue_type] || item.issue_type || '—';
-        const reason     = item.reason_code ? `<code>${item.reason_code}</code>` : '<span style="color:var(--text-dim);">—</span>';
-        const mttaStr    = item.mtta ? `${item.mtta.toFixed(1)}s` : '—';
-        const dtStr      = item.downtime ? `${item.downtime.toFixed(1)}s` : '—';
-        const stId       = item.station_id || 'ST01';
-
-        return `
-          <tr>
-            <td><strong>#${item.id}</strong></td>
-            <td><span class="st-badge">${stId}</span></td>
-            <td style="font-family:var(--font-mono); font-size:0.7rem;">${item.created_at || '—'}</td>
-            <td><span class="severity-badge ${badgeClass}">${sevLabel}</span></td>
-            <td>${issueLabel}</td>
-            <td>${item.technician ? `<strong>${item.technician}</strong>` : '<span style="color:var(--text-dim);">—</span>'}</td>
-            <td>${reason}</td>
-            <td style="font-family:var(--font-mono);">${mttaStr}</td>
-            <td style="font-family:var(--font-mono); font-weight:700;">${dtStr}</td>
-            <td><span style="color:var(--scada-normal); font-weight:700;">ĐÃ XONG</span></td>
-          </tr>
-        `;
-      }).join('');
+      $hist.innerHTML = list.slice().reverse().map(i => `
+        <tr>
+          <td><strong>#${i.id}</strong></td>
+          <td><span class="tag tag-line">${escapeHtml(i.line_id || 'line1')}</span></td>
+          <td><span class="tag tag-st">${escapeHtml(i.station_id)}</span></td>
+          <td style="font-family:var(--mono); font-size:0.72rem;">${i.created_at || '—'}</td>
+          <td><span class="tag ${i.severity === 'EMERGENCY' ? 'tag-emg' : 'tag-warn'}">${i.severity === 'EMERGENCY' ? 'KHẨN CẤP' : 'CẢNH BÁO'}</span></td>
+          <td>${escapeHtml(i.technician || '—')}</td>
+          <td>${escapeHtml(i.reason_code || '—')}</td>
+          <td style="font-family:var(--mono);">${i.mtta != null ? i.mtta.toFixed(1) + 's' : '—'}</td>
+          <td style="font-family:var(--mono); font-weight:700;">${i.downtime != null ? i.downtime.toFixed(1) + 's' : '—'}</td>
+        </tr>
+      `).join('');
     }
 
-    function formatDuration(ms) {
-      if (!ms || ms <= 0) return '0s';
-      const sec = Math.floor(ms / 1000);
-      if (sec < 60) return sec + 's';
-      const m = Math.floor(sec / 60);
-      const remSec = sec % 60;
-      return `${m}m ${remSec}s`;
+    // COMMANDS
+    function quickAck(key) {
+      const st = stationsMap[key]; if (!st) return;
+      sendCmd(st.lineId, st.stationId, 'ACKNOWLEDGE', '', $tech.value);
+      updateStationUI(st.lineId, st.stationId, 'ACKNOWLEDGED', $tech.value);
+      addLog('acknowledged', `[ACK] ${key} (${$tech.value})`);
+    }
+    function openResetModal(key) {
+      modalTargetKey = key;
+      document.getElementById('reset-modal-title').textContent = 'Khôi phục ' + key;
+      document.getElementById('reset-modal').classList.add('active');
+    }
+    function closeResetModal() { document.getElementById('reset-modal').classList.remove('active'); }
+    function confirmReset() {
+      const st = stationsMap[modalTargetKey]; if (!st) return;
+      const reason = document.getElementById('reason-select').value;
+      sendCmd(st.lineId, st.stationId, 'RESET', reason, '');
+      closeResetModal();
+      updateStationUI(st.lineId, st.stationId, 'NORMAL', '');
+      addLog('normal', `[RESET] ${modalTargetKey} (${reason})`);
+    }
+    function simulateFault(key, sev) {
+      const st = stationsMap[key]; if (!st) return;
+      sendCmd(st.lineId, st.stationId, sev === 'EMERGENCY' ? 'TRIGGER_EMERGENCY' : 'TRIGGER_WARNING', '', '', sev === 'EMERGENCY' ? 'MACHINE_FAIL' : 'MATERIAL_LOW');
+      updateStationUI(st.lineId, st.stationId, sev, '');
+    }
+    function sendCmd(lineId, stationId, command, reasonCode = '', technician = '', issueType = '') {
+      if (!mqttClient || !mqttClient.connected) return;
+      const payload = { line_id: lineId, station_id: stationId, command };
+      if (technician) payload.technician = technician;
+      if (reasonCode) payload.reason_code = reasonCode;
+      if (issueType)  payload.issue_type = issueType;
+      mqttClient.publish(`andon/factory/${lineId}/${stationTopicSeg(stationId)}/command`, JSON.stringify(payload), { qos: 0 });
     }
 
-    function addLogEntry(type, message) {
-      const now = new Date();
-      const timeStr = now.toLocaleTimeString('vi-VN', { hour12: false });
-
+    function setConn(state, text) {
+      document.getElementById('conn-dot').className = 'brand-dot ' + state;
+      document.getElementById('conn-text').textContent = text;
+    }
+    function addLog(cls, msg) {
+      const empty = $log.querySelector('.empty-msg');
+      if (empty) empty.remove();
       const li = document.createElement('li');
-      li.className = 'log-item ' + (type || 'normal');
-      li.innerHTML = `
-        <span class="log-time">[${timeStr}]</span>
-        <span class="log-msg">${escapeHtml(message)}</span>
-      `;
-
-      $eventLog.insertBefore(li, $eventLog.firstChild);
-      while ($eventLog.children.length > MAX_LOG_ENTRIES) {
-        $eventLog.removeChild($eventLog.lastChild);
-      }
+      li.className = cls || 'normal';
+      li.textContent = `[${new Date().toLocaleTimeString('vi-VN', { hour12: false })}] ${msg}`;
+      $log.insertBefore(li, $log.firstChild);
+      while ($log.children.length > 50) $log.removeChild($log.lastChild);
     }
-
-    function setConnectionStatus(state, text) {
-      $connBar.className = 'conn-bar ' + state;
-      $connText.textContent = text;
+    function fmtDur(ms) {
+      if (!ms || ms <= 0) return '0s';
+      const s = Math.floor(ms / 1000);
+      return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
     }
-
-    function escapeHtml(str) {
-      const div = document.createElement('div');
-      div.textContent = str;
-      return div.innerHTML;
+    function escapeHtml(s) {
+      const d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML;
     }
-
     function exportToCSV() {
-      if (!currentExportHistory || currentExportHistory.length === 0) {
-        alert('Chưa có dữ liệu sự cố để xuất báo cáo CSV!');
-        return;
-      }
-
-      const headers = ['Mã Sự Cố (#)', 'Trạm', 'Thời Điểm', 'Mức Độ', 'Loại Sự Cố', 'Kỹ Thuật Viên', 'Nguyên Nhân Gốc', 'MTTA (giây)', 'Downtime (giây)', 'Trạng Thái'];
-      const rows = currentExportHistory.map(item => [
-        `#${item.id}`,
-        item.station_id || 'ST01',
-        `"${item.created_at || ''}"`,
-        item.severity || '',
-        `"${ISSUE_LABELS[item.issue_type] || item.issue_type || ''}"`,
-        `"${item.technician || 'N/A'}"`,
-        `"${item.reason_code || 'N/A'}"`,
-        item.mtta !== null && item.mtta !== undefined ? item.mtta : '',
-        item.downtime !== null && item.downtime !== undefined ? item.downtime : '',
-        item.status || 'COMPLETED'
+      if (!currentExportHistory.length) return alert('Chưa có dữ liệu!');
+      const headers = ['Mã #', 'Chuyền', 'Trạm', 'Thời điểm', 'Mức độ', 'KTV', 'Nguyên nhân', 'MTTA (s)', 'Downtime (s)'];
+      const rows = currentExportHistory.map(i => [
+        `#${i.id}`, i.line_id || 'line1', i.station_id, `"${i.created_at || ''}"`,
+        i.severity, `"${i.technician || ''}"`, `"${i.reason_code || ''}"`, i.mtta ?? '', i.downtime ?? ''
       ]);
-
-      const csvContent = '\uFEFF' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
-      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-      const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.setAttribute('href', url);
-      a.setAttribute('download', `SmartAndon_MultiStation_${new Date().toISOString().slice(0, 10)}.csv`);
-      document.body.appendChild(a);
+      a.href = URL.createObjectURL(new Blob(['\uFEFF' + [headers.join(','), ...rows.map(r => r.join(','))].join('\n')], { type: 'text/csv;charset=utf-8;' }));
+      a.download = `SmartAndon_${new Date().toISOString().slice(0, 10)}.csv`;
       a.click();
-      document.body.removeChild(a);
     }
 
-    window.addEventListener('DOMContentLoaded', function () {
+    window.addEventListener('DOMContentLoaded', () => {
       initCharts();
+      ensureStationCard('line1', 'ST01');
+      ensureStationCard('line1', 'ST02');
+      ensureStationCard('line1', 'ST03');
       connectMQTT();
     });
   </script>

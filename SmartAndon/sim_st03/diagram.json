@@ -1,0 +1,95 @@
+{
+  "version": 1,
+  "author": "Smart Andon System - Trạm ST03 (Đóng gói & QC)",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "board-esp32-devkit-c-v4",
+      "id": "esp",
+      "top": 0,
+      "left": 0,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btn_fail",
+      "top": -40,
+      "left": 190,
+      "attrs": { "color": "red", "label": "ST03 MACHINE FAIL" }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btn_mat",
+      "top": 60,
+      "left": 190,
+      "attrs": { "color": "orange", "label": "ST03 LOW MATERIAL" }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btn_res",
+      "top": 160,
+      "left": 190,
+      "attrs": { "color": "green", "label": "ST03 LOCAL RESET" }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led_red",
+      "top": -40,
+      "left": 330,
+      "attrs": { "color": "red", "label": "EMERGENCY" }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led_yel",
+      "top": 60,
+      "left": 330,
+      "attrs": { "color": "yellow", "label": "WARNING" }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led_grn",
+      "top": 160,
+      "left": 330,
+      "attrs": { "color": "green", "label": "NORMAL" }
+    },
+    {
+      "type": "wokwi-buzzer",
+      "id": "bz",
+      "top": 240,
+      "left": 330,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-lcd1602",
+      "id": "lcd",
+      "top": 310,
+      "left": -20,
+      "attrs": { "pins": "i2c" }
+    }
+  ],
+  "connections": [
+    ["esp:GND.1", "btn_fail:1.l", "black", ["v0"]],
+    ["esp:GND.1", "btn_mat:1.l",  "black", ["v0"]],
+    ["esp:GND.1", "btn_res:1.l",  "black", ["v0"]],
+
+    ["esp:14", "btn_fail:2.r", "red",    ["v0"]],
+    ["esp:12", "btn_mat:2.r",  "orange", ["v0"]],
+    ["esp:27", "btn_res:2.r",  "green",  ["v0"]],
+
+    ["esp:26", "led_red:A", "red",   ["v0"]],
+    ["esp:25", "led_yel:A", "gold",  ["v0"]],
+    ["esp:33", "led_grn:A", "green", ["v0"]],
+    ["esp:GND.2", "led_red:C", "black", ["v0"]],
+    ["esp:GND.2", "led_yel:C", "black", ["v0"]],
+    ["esp:GND.2", "led_grn:C", "black", ["v0"]],
+
+    ["esp:13",    "bz:2", "purple", ["v0"]],
+    ["esp:GND.2", "bz:1", "black",  ["v0"]],
+
+    ["esp:21",    "lcd:SDA", "blue",   ["v0"]],
+    ["esp:22",    "lcd:SCL", "cyan",   ["v0"]],
+    ["esp:5V",    "lcd:VCC", "red",    ["v0"]],
+    ["esp:GND.2", "lcd:GND", "black",  ["v0"]]
+  ],
+  "dependencies": {}
+}

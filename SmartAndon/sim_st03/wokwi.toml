@@ -1,0 +1,9 @@
+# =============================================================================
+# SMART ANDON SYSTEM - Wokwi Configuration (Trạm ST03 - Đóng gói & QC)
+# Mở thư mục sim_st03 bằng cửa sổ VS Code thứ 3 để chạy song song với ST01, ST02
+# =============================================================================
+
+[wokwi]
+version = 1
+elf = "../.pio/build/st03/firmware.elf"
+firmware = "../.pio/build/st03/firmware.bin"

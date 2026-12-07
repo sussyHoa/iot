@@ -1,19 +1,21 @@
-# Smart Andon System v3.0 — Hệ thống Nút bấm Andon Thông minh (Đa trạm)
+# Smart Andon System v3.2 — Hệ thống Nút bấm Andon Thông minh (Đa trạm)
 
 Đồ án môn **Internet of Things** — Trường Đại học Công Thương TP.HCM (HUIT)  
 - **GVHD:** Thầy Vũ Đức Thịnh  
 - **Nhóm thực hiện:** Nguyễn Hoàng An • Nguyễn Gia Bảo • Đặng Thái Hòa  
 
-Hệ thống giám sát và điều phối dừng chuyền sản xuất thời gian thực cho **3 trạm độc lập trên Dây chuyền Line 1**:
-- **`ST01`**: Trạm Cấp phôi (Feeder Station)
-- **`ST02`**: Trạm Gia công CNC (Machining Station)
-- **`ST03`**: Trạm Đóng gói & QC (Assembly & QC Station)
+Hệ thống giám sát và điều phối dừng chuyền sản xuất thời gian thực cho **4 trạm độc lập trên hai chuyền**:
+- **`line1/ST01`**: Trạm Cấp phôi (Feeder Station)
+- **`line1/ST02`**: Trạm Gia công CNC (Machining Station)
+- **`line1/ST03`**: Trạm Đóng gói & QC (Assembly & QC Station)
+
+- **`line2/ST01`**: Trạm Cấp phôi trên Line 2
 
 **Tính năng chính:**
-- Mô phỏng phần cứng **ESP32 + 4 nút bấm + 3 LED + Buzzer + LCD 16x2 I2C** trên Wokwi (lập trình Non-blocking 100% bằng `millis()`, lưu trạng thái chống mất điện vào Flash NVS).
-- Truyền thông 2 chiều thời gian thực qua **MQTT Broker** (`broker.hivemq.com`) sử dụng **Wildcard Đa trạm** (`andon/factory/line1/+/status` và `.../command`).
+- Mô phỏng phần cứng **ESP32 + 3 nút bấm + 3 LED + Buzzer + LCD 16x2 I2C** trên Wokwi (lập trình dùng ngắt cho nút bấm và `millis()` cho chống dội, nháy đèn, lưu trạng thái chống mất điện vào Flash NVS).
+- Truyền thông 2 chiều thời gian thực qua **MQTT Broker** (`broker.hivemq.com`) sử dụng **Wildcard Đa trạm** (`andon/factory/+/+/status` và `.../command`).
 - Backend Python tự động tính chỉ số **MTTA, Downtime, MTTR, OEE Availability %**, tự động leo thang sự cố sau 60 giây, lưu bền vững vào **SQLite (`andon_history.db`)**.
-- Giao diện Web SCADA hiển thị **3 cột đèn tháp Andon**, **Biểu đồ phân tích nguyên nhân gốc (RCA Pareto)**, bộ lọc theo từng trạm và xuất báo cáo Excel **CSV**.
+- Giao diện Web SCADA hiển thị **thẻ Andon tạo động theo trạm**, **Biểu đồ phân tích nguyên nhân gốc (RCA Pareto)**, bộ lọc theo từng trạm và xuất báo cáo Excel **CSV**.
 
 ---
 
@@ -44,7 +46,7 @@ Vì GitHub không lưu thư mục biên dịch `.pio`, nên sau khi tải code v
 1. Mở thư mục **`SmartAndon`** bằng VS Code.
 2. Chờ PlatformIO khởi tạo xong (khoảng 10–30 giây ở lần đầu).
 3. Bấm nút **Build (hình dấu tích ✓)** ở thanh trạng thái màu xanh dưới cùng VS Code *(hoặc gõ lệnh `pio run` trong Terminal)*.
-4. Đợi đến khi Terminal báo **`[SUCCESS]`** là đã tạo xong file `.pio/build/esp32dev/firmware.bin`.
+4. Đợi đến khi Terminal báo **`[SUCCESS]`** là đã tạo xong file `.pio/build/<env>/firmware.bin`.
 
 ---
 
@@ -70,17 +72,24 @@ python backend_andon.py
 
 ---
 
-## 4. Cách thao tác trên Mạch Wokwi & Các lệnh tiện ích
+## 4. Demo hai chuyền trên Wokwi
 
-### Chức năng 4 nút nhấn trên mạch Wokwi:
-| Nút nhấn | Chân ESP32 | Chức năng |
-| :--- | :---: | :--- |
-| **Nút Đỏ** (`MACHINE FAIL`) | `GPIO 14` | Báo động khẩn cấp **EMERGENCY** (LED Đỏ chớp 200ms, còi 1200Hz) cho trạm đang chọn |
-| **Nút Cam** (`LOW MATERIAL`) | `GPIO 12` | Cảnh báo thiếu nguyên liệu **WARNING** (LED Vàng chớp 700ms, còi 600Hz) |
-| **Nút Xanh lá** (`LOCAL RESET`) | `GPIO 27` | Reset cục bộ tại bàn máy đưa trạm đang chọn về **NORMAL** |
-| **Nút Xanh dương** (`SWITCH STATION`) | `GPIO 32` | Chuyển đổi trạm đang điều khiển trên mạch: **`ST01` → `ST02` → `ST03` → `ST01`** |
+Chạy `pio run` trong thư mục `SmartAndon` để build cả bốn cấu hình. Mỗi mạch có một ESP32 với ba nút bấm, ba LED, còi và LCD. Mở từng thư mục bằng một cửa sổ VS Code riêng để chạy đồng thời.
 
-*(Ngoài ra: 3 LED Đỏ/Vàng/Xanh nối `GPIO 26 / 25 / 33`, Còi Buzzer nối `GPIO 13`, LCD 16x2 I2C nối `SDA: GPIO 21` và `SCL: GPIO 22`).*
+| Chuyền / trạm | Thư mục Wokwi |
+| --- | --- |
+| `line1/ST01` | `SmartAndon/` |
+| `line1/ST02` | `SmartAndon/sim_st02/` |
+| `line1/ST03` | `SmartAndon/sim_st03/` |
+| `line2/ST01` | `SmartAndon/sim_line2_st01/` |
+
+| Nút | GPIO | Chức năng |
+| --- | --- | --- |
+| Đỏ | 14 | Báo lỗi máy |
+| Cam | 12 | Báo thiếu nguyên liệu |
+| Xanh lá | 27 | Reset cục bộ |
+
+Trên dashboard, lọc theo chuyền và dùng ACK hoặc RESET trên thẻ của trạm tương ứng. Để kiểm tra hai trạm trùng mã, chạy cả `line1/ST01` và `line2/ST01`, báo lỗi ở cả hai rồi ACK và RESET từng trạm.
 
 ### Các lệnh kiểm tra Database SQLite (`view_db.py`):
 ```bash
@@ -106,7 +115,7 @@ SmartAndon/
 ├── platformio.ini        # Khai báo board ESP32 và thư viện C++ phụ thuộc
 ├── backend_andon.py      # Dịch vụ Python tính KPIs, RCA Pareto & lưu SQLite
 ├── view_db.py            # Công cụ xem / seed / xóa Database SQLite
-├── index.html            # Giao diện Web SCADA quản lý 3 trạm & biểu đồ Chart.js
+├── index.html            # Giao diện Web SCADA quản lý nhiều chuyền & biểu đồ Chart.js
 ├── requirements.txt      # Danh sách thư viện Python cần cài
 └── README.md             # Tài liệu hướng dẫn cài đặt & sử dụng
 ```

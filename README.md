@@ -1,10 +1,10 @@
-# Smart Andon System v3.0 — Hệ thống Nút bấm Andon Thông minh (Đa trạm)
+# Smart Andon System v3.2 — Hệ thống Nút bấm Andon Thông minh (Đa trạm)
 
 Đồ án môn **Internet of Things** — Trường Đại học Công Thương TP.HCM (HUIT)  
 - **GVHD:** Thầy Vũ Đức Thịnh  
 - **Nhóm thực hiện:** Nguyễn Hoàng An • Nguyễn Gia Bảo • Đặng Thái Hòa  
 
-Hệ thống giám sát và điều phối dừng chuyền sản xuất thời gian thực cho **3 trạm độc lập trên Dây chuyền Line 1** (`ST01` Cấp phôi • `ST02` Gia công CNC • `ST03` Đóng gói & QC), tích hợp **Biểu đồ phân tích nguyên nhân gốc (RCA Pareto)** và lưu trữ bền vững bằng **SQLite**.
+Hệ thống giám sát và điều phối dừng chuyền sản xuất thời gian thực cho **4 trạm độc lập trên hai chuyền** (Line 1 có `ST01`, `ST02`, `ST03`; Line 2 có `ST01`), tích hợp **Biểu đồ phân tích nguyên nhân gốc (RCA Pareto)** và lưu trữ bền vững bằng **SQLite**.
 
 > **Lưu ý quan trọng:** Toàn bộ mã nguồn dự án nằm trong thư mục con **`SmartAndon/`**. Sau khi tải repo về, hãy dùng VS Code mở trực tiếp thư mục **`SmartAndon`**!
 
@@ -58,14 +58,24 @@ python backend_andon.py
 
 ---
 
-## 4. Chức năng 4 nút bấm trên Mạch Wokwi & Lệnh tiện ích
+## 4. Demo hai chuyền trên Wokwi
 
-| Nút nhấn trên Wokwi | Chân ESP32 | Chức năng |
-| :--- | :---: | :--- |
-| **Nút Đỏ** (`MACHINE FAIL`) | `GPIO 14` | Báo động khẩn cấp **EMERGENCY** (LED Đỏ chớp 200ms, còi 1200Hz) |
-| **Nút Cam** (`LOW MATERIAL`) | `GPIO 12` | Cảnh báo thiếu nguyên liệu **WARNING** (LED Vàng chớp 700ms, còi 600Hz) |
-| **Nút Xanh lá** (`LOCAL RESET`) | `GPIO 27` | Reset cục bộ tại bàn máy đưa trạm về **NORMAL** |
-| **Nút Xanh dương** (`SWITCH STATION`) | `GPIO 32` | Chuyển đổi trạm đang thao tác: **`ST01` → `ST02` → `ST03` → `ST01`** |
+Chạy `pio run` trong thư mục `SmartAndon` để build cả bốn cấu hình. Mỗi mạch có một ESP32 với ba nút bấm, ba LED, còi và LCD. Mở từng thư mục bằng một cửa sổ VS Code riêng để chạy đồng thời.
+
+| Chuyền / trạm | Thư mục Wokwi |
+| --- | --- |
+| `line1/ST01` | `SmartAndon/` |
+| `line1/ST02` | `SmartAndon/sim_st02/` |
+| `line1/ST03` | `SmartAndon/sim_st03/` |
+| `line2/ST01` | `SmartAndon/sim_line2_st01/` |
+
+| Nút | GPIO | Chức năng |
+| --- | --- | --- |
+| Đỏ | 14 | Báo lỗi máy |
+| Cam | 12 | Báo thiếu nguyên liệu |
+| Xanh lá | 27 | Reset cục bộ |
+
+Trên dashboard, lọc theo chuyền và dùng ACK hoặc RESET trên thẻ của trạm tương ứng. Để kiểm tra hai trạm trùng mã, chạy cả `line1/ST01` và `line2/ST01`, báo lỗi ở cả hai rồi ACK và RESET từng trạm.
 
 ### Công cụ kiểm tra Database SQLite (`SmartAndon/view_db.py`):
 ```bash

@@ -1,23 +1,8 @@
 /**
  * =============================================================================
- *  SMART ANDON SYSTEM - Firmware ESP32 (Multi-Station Edition - Giai đoạn 2)
- *  Quản lý Đa trạm: ST01 (Cấp phôi) | ST02 (Gia công CNC) | ST03 (Đóng gói)
- *  Dây chuyền: Line 1
- * =============================================================================
- *
- *  Kiến trúc: Máy trạng thái hữu hạn (FSM) 4 trạng thái độc lập cho từng trạm:
- *    NORMAL       -> LED Xanh sáng, còi tắt, LCD "ST0x: RUNNING"
- *    WARNING      -> LED Vàng nhấp nháy, còi ngắt quãng nhẹ, LCD "LOW MATERIAL"
- *    EMERGENCY    -> LED Đỏ nhấp nháy dồn dập, còi hú báo động, LCD "MACHINE FAILURE!"
- *    ACKNOWLEDGED -> Còi tắt, LED Vàng sáng đứng, LCD "KT: <Ten KTV>"
- *
- *  Nút bấm vật lý trên Wokwi:
- *    - GPIO 14 (Đỏ)   : Báo lỗi máy (MACHINE FAIL -> EMERGENCY) cho trạm đang chọn
- *    - GPIO 12 (Cam)  : Báo thiếu liệu (LOW MATERIAL -> WARNING) cho trạm đang chọn
- *    - GPIO 27 (Xanh) : Reset cục bộ (LOCAL RESET -> NORMAL) cho trạm đang chọn
- *    - GPIO 32 (Lam)  : Chuyển đổi trạm đang thao tác (ST01 -> ST02 -> ST03 -> ST01)
- *
- *  Giao thức: MQTT qua broker.hivemq.com:1883 (Wildcard command subscription)
+ *  SMART ANDON SYSTEM - Firmware ESP32 (Giai đoạn 2 - v3.2)
+ *  Kiến trúc phân tán: Mỗi trạm 1 ESP32 độc lập, 1 mã nguồn chung nhiều env build
+ *  Cấu hình động: LINE_ID, STATION_ID, Topic MQTT & Last Will trên topic presence
  * =============================================================================
  */
 
@@ -28,10 +13,42 @@
 #include <LiquidCrystal_I2C.h>
 #include <ArduinoJson.h>
 #include <Preferences.h>
+#include <freertos/semphr.h>
 #include <string.h>
 
 // =============================================================================
-//  CẤU HÌNH MẠNG & MQTT ĐA TRẠM
+//  THAM SỐ ĐỊNH DANH CHUYỀN & TRẠM (TRUYỀN ĐỘNG TỪ platformio.ini)
+// =============================================================================
+#ifndef LINE_NUM
+#define LINE_NUM 1
+#endif
+
+#ifndef STATION_NUM
+#define STATION_NUM 1
+#endif
+
+#define STRINGIFY_VALUE(value) #value
+#define STRINGIFY(value) STRINGIFY_VALUE(value)
+#define LINE_ID "line" STRINGIFY(LINE_NUM)
+#define STATION_TOPIC "station" STRINGIFY(STATION_NUM)
+#if STATION_NUM < 10
+  #define STATION_ID "ST0" STRINGIFY(STATION_NUM)
+#else
+  #define STATION_ID "ST" STRINGIFY(STATION_NUM)
+#endif
+
+#if STATION_NUM == 1
+  #define STATION_DESC LINE_ID " - Cap Phoi"
+#elif STATION_NUM == 2
+  #define STATION_DESC LINE_ID " - May CNC "
+#elif STATION_NUM == 3
+  #define STATION_DESC LINE_ID " - Dong Goi"
+#else
+  #define STATION_DESC LINE_ID " - " STATION_ID
+#endif
+
+// =============================================================================
+//  CẤU HÌNH MẠNG & TOPIC MQTT TẠO ĐỘNG TỪ LINE_ID + STATION_ID
 // =============================================================================
 const char *WIFI_SSID = "Wokwi-GUEST";
 const char *WIFI_PASSWORD = "";
@@ -39,69 +56,22 @@ const char *WIFI_PASSWORD = "";
 const char *MQTT_BROKER = "broker.hivemq.com";
 const int MQTT_PORT = 1883;
 
-// Số lượng trạm quản lý trên Dây chuyền Line 1
-const int NUM_STATIONS = 3;
-
-const char *STATION_IDS[NUM_STATIONS] = {"ST01", "ST02", "ST03"};
-const char *STATION_NAMES[NUM_STATIONS] = {
-  "Line1 - Cap Phoi",
-  "Line1 - May CNC ",
-  "Line1 - Dong Goi"
-};
-
-const char *TOPICS_STATUS[NUM_STATIONS] = {
-  "andon/factory/line1/station1/status",
-  "andon/factory/line1/station2/status",
-  "andon/factory/line1/station3/status"
-};
-
-// Topic Wildcard nhận lệnh điều khiển cho mọi trạm trên Line 1
-const char *TOPIC_COMMAND_WILDCARD = "andon/factory/line1/+/command";
+const char *TOPIC_STATUS   = "andon/factory/" LINE_ID "/" STATION_TOPIC "/status";
+const char *TOPIC_COMMAND  = "andon/factory/" LINE_ID "/" STATION_TOPIC "/command";
+const char *TOPIC_PRESENCE = "andon/factory/" LINE_ID "/" STATION_TOPIC "/presence";
 
 // =============================================================================
-//  ĐỊNH NGHĨA CHÂN GPIO
+//  ĐỊNH NGHĨA CHÂN GPIO (3 NÚT NHẤN - 3 LED - 1 BUZZER - LCD I2C)
 // =============================================================================
-// --- Nút nhấn (Active-LOW, sử dụng điện trở kéo lên nội bộ INPUT_PULLUP) ---
 const int BTN_FAIL = 14; // Nút Đỏ   : Báo lỗi máy (Machine Fail)
 const int BTN_MAT  = 12; // Nút Cam  : Báo thiếu nguyên liệu (Low Material)
 const int BTN_RES  = 27; // Nút Xanh : Reset cục bộ (Local Reset)
-const int BTN_STA  = 32; // Nút Lam  : Chuyển đổi trạm ST01 -> ST02 -> ST03
 
-// --- LED chỉ thị ---
-const int LED_RED    = 26; // LED Đỏ   - Trạng thái EMERGENCY
-const int LED_YELLOW = 25; // LED Vàng - Trạng thái WARNING / ACKNOWLEDGED
-const int LED_GREEN  = 33; // LED Xanh - Trạng thái NORMAL
+const int LED_RED    = 26;
+const int LED_YELLOW = 25;
+const int LED_GREEN  = 33;
 
-// --- Buzzer (Còi báo) ---
 const int BUZZER = 13;
-
-// =============================================================================
-//  MÁY TRẠNG THÁI (FSM) & DỮ LIỆU ĐA TRẠM
-// =============================================================================
-enum AndonState {
-  NORMAL,       // Hoạt động bình thường
-  WARNING,      // Cảnh báo (thiếu nguyên liệu)
-  EMERGENCY,    // Khẩn cấp (lỗi máy)
-  ACKNOWLEDGED  // Đã tiếp nhận sự cố, đang bảo trì
-};
-
-struct StationContext {
-  const char *id;
-  const char *lineDesc;
-  const char *topicStatus;
-  const char *nvsKey;
-  AndonState state;
-  String technician;
-};
-
-StationContext stations[NUM_STATIONS] = {
-  {"ST01", "Line1 - Cap Phoi", "andon/factory/line1/station1/status", "fsm_st01", NORMAL, ""},
-  {"ST02", "Line1 - May CNC ", "andon/factory/line1/station2/status", "fsm_st02", NORMAL, ""},
-  {"ST03", "Line1 - Dong Goi", "andon/factory/line1/station3/status", "fsm_st03", NORMAL, ""}
-};
-
-// Chỉ số trạm đang được chọn để hiển thị LCD / LED / Bấm nút trên Wokwi (0: ST01, 1: ST02, 2: ST03)
-int activeIdx = 0;
 
 // =============================================================================
 //  KHAI BÁO ĐỐI TƯỢNG & BỘ ĐỆM NGOẠI TUYẾN
@@ -111,55 +81,33 @@ WiFiClient espClient;
 PubSubClient mqttClient(espClient);
 Preferences preferences;
 
-struct OfflineIncident {
-  int stationIdx;
-  char status[16];
-  char issue[24];
-  unsigned long timestamp;
+String currentTechnician = "";
+
+struct StatusMessage {
+  char payload[256];
 };
-const int MAX_OFFLINE_BUFFER = 15;
-OfflineIncident offlineBuffer[MAX_OFFLINE_BUFFER];
-int offlineCount = 0;
-
-void enqueueOfflineIncident(int stIdx, const char *statusStr, const char *issueStr) {
-  if (offlineCount < MAX_OFFLINE_BUFFER) {
-    offlineBuffer[offlineCount].stationIdx = stIdx;
-    strncpy(offlineBuffer[offlineCount].status, statusStr, sizeof(offlineBuffer[offlineCount].status) - 1);
-    offlineBuffer[offlineCount].status[sizeof(offlineBuffer[offlineCount].status) - 1] = '\0';
-    strncpy(offlineBuffer[offlineCount].issue, issueStr, sizeof(offlineBuffer[offlineCount].issue) - 1);
-    offlineBuffer[offlineCount].issue[sizeof(offlineBuffer[offlineCount].issue) - 1] = '\0';
-    offlineBuffer[offlineCount].timestamp = (unsigned long)(millis() / 1000);
-    offlineCount++;
-    Serial.printf("[OFFLINE] Da luu su co tram %s vao buffer: %s (%s) [Tong: %d]\n",
-                  stations[stIdx].id, statusStr, issueStr, offlineCount);
-  }
-}
-
-void flushOfflineIncidents() {
-  if (!mqttClient.connected() || offlineCount == 0)
-    return;
-  Serial.printf("[OFFLINE] Dang dong bo %d su co ngoai tuyen len Broker...\n", offlineCount);
-  for (int i = 0; i < offlineCount; i++) {
-    int stIdx = offlineBuffer[i].stationIdx;
-    StaticJsonDocument<256> doc;
-    doc["station_id"] = stations[stIdx].id;
-    doc["status"] = offlineBuffer[i].status;
-    doc["issue_type"] = offlineBuffer[i].issue;
-    doc["timestamp"] = offlineBuffer[i].timestamp;
-    doc["buffered"] = true;
-    char buffer[256];
-    serializeJson(doc, buffer);
-    mqttClient.publish(stations[stIdx].topicStatus, buffer, false);
-    Serial.printf("[OFFLINE-TX] %s\n", buffer);
-    delay(40);
-  }
-  offlineCount = 0;
-  Serial.println("[OFFLINE] Da dong bo hoan tat toan bo su co!");
-}
+struct CommandMessage {
+  byte payload[256];
+  unsigned int length;
+};
+QueueHandle_t statusQueue;
+QueueHandle_t commandQueue;
+SemaphoreHandle_t controlReady;
+SemaphoreHandle_t statusReady;
 
 // =============================================================================
-//  BIẾN THỜI GIAN (NON-BLOCKING)
+//  MÁY TRẠNG THÁI (FSM) & BIẾN THỜI GIAN NON-BLOCKING
 // =============================================================================
+enum AndonState {
+  NORMAL,
+  WARNING,
+  EMERGENCY,
+  ACKNOWLEDGED
+};
+
+AndonState currentState = NORMAL;
+AndonState previousState = NORMAL;
+
 unsigned long lastReconnectAttempt = 0;
 const unsigned long RECONNECT_INTERVAL = 5000;
 
@@ -172,35 +120,49 @@ const unsigned long STATUS_INTERVAL = 5000;
 const unsigned long BLINK_WARNING = 700;
 const unsigned long BLINK_EMERGENCY = 200;
 
-unsigned long lastButtonPress = 0;
+enum ButtonEvent : uint32_t { FAIL_PRESSED = 1, MATERIAL_PRESSED = 2, RESET_PRESSED = 4 };
+QueueHandle_t buttonQueue;
+unsigned long lastButtonPress[3];
+void IRAM_ATTR onButtonInterrupt(void *arg) {
+  BaseType_t wake = pdFALSE;
+  const uint32_t event = reinterpret_cast<uintptr_t>(arg);
+  if (xQueueSendFromISR(buttonQueue, &event, &wake) == pdPASS) {
+    xSemaphoreGiveFromISR(controlReady, &wake);
+  }
+  if (wake) portYIELD_FROM_ISR();
+}
 const unsigned long DEBOUNCE_DELAY = 200;
 
 // =============================================================================
-//  HÀM GỬI TRẠNG THÁI CỦA 1 TRẠM QUA MQTT
+//  HÀM GỬI TRẠNG THÁI & PRESENCE QUA MQTT
 // =============================================================================
-void publishStationStatus(int stIdx, const char *statusStr, const char *issueStr) {
-  if (stIdx < 0 || stIdx >= NUM_STATIONS)
-    return;
-
-  if (!mqttClient.connected()) {
-    enqueueOfflineIncident(stIdx, statusStr, issueStr);
-    return;
-  }
-
+void publishStatus(const char *statusStr, const char *issueStr) {
   StaticJsonDocument<256> doc;
-  doc["station_id"] = stations[stIdx].id;
+  doc["line_id"] = LINE_ID;
+  doc["station_id"] = STATION_ID;
   doc["status"] = statusStr;
   doc["issue_type"] = issueStr;
   doc["timestamp"] = (unsigned long)(millis() / 1000);
-  if (stations[stIdx].technician.length() > 0) {
-    doc["technician"] = stations[stIdx].technician.c_str();
+  if (currentTechnician.length() > 0) {
+    doc["technician"] = currentTechnician.c_str();
   }
 
-  char buffer[256];
-  serializeJson(doc, buffer);
-  mqttClient.publish(stations[stIdx].topicStatus, buffer, false);
+  StatusMessage message{};
+  serializeJson(doc, message.payload);
+  if (xQueueSend(statusQueue, &message, 0) != pdPASS) {
+    Serial.println("[MQTT] Bo dem trang thai day");
+  } else {
+    xSemaphoreGive(statusReady);
+  }
+}
 
-  Serial.printf("[TX][%s] %s\n", stations[stIdx].id, buffer);
+void publishPresenceOnline() {
+  if (!mqttClient.connected()) return;
+  const char *onlinePayload =
+      "{\"line_id\":\"" LINE_ID "\",\"station_id\":\"" STATION_ID
+      "\",\"online\":true,\"status\":\"ONLINE\"}";
+  mqttClient.publish(TOPIC_PRESENCE, onlinePayload, true);
+  Serial.printf("[PRESENCE][%s/%s] Published ONLINE -> %s\n", LINE_ID, STATION_ID, TOPIC_PRESENCE);
 }
 
 void getStateStrings(AndonState st, const char *&statusStr, const char *&issueStr) {
@@ -273,7 +235,7 @@ String formatTechForLcd(const String &raw) {
 }
 
 // =============================================================================
-//  CẬP NHẬT ĐẦU RA (LED, LCD, BUZZER) THEO TRẠM ĐANG CHỌN (activeIdx)
+//  CẬP NHẬT ĐẦU RA (LED, LCD) HIỂN THỊ RÕ MÃ TRẠM + MÃ CHUYỀN
 // =============================================================================
 void updateOutputs() {
   digitalWrite(LED_RED, LOW);
@@ -281,24 +243,23 @@ void updateOutputs() {
   digitalWrite(LED_GREEN, LOW);
   noTone(BUZZER);
 
-  StationContext &st = stations[activeIdx];
   char line0[17];
 
-  switch (st.state) {
+  switch (currentState) {
   case NORMAL:
     digitalWrite(LED_GREEN, HIGH);
     lcd.clear();
     lcd.setCursor(0, 0);
-    snprintf(line0, sizeof(line0), "%s: RUNNING   ", st.id);
+    snprintf(line0, sizeof(line0), "%s: RUNNING   ", STATION_ID);
     lcd.print(line0);
     lcd.setCursor(0, 1);
-    lcd.print(st.lineDesc);
+    lcd.print(STATION_DESC);
     break;
 
   case WARNING:
     lcd.clear();
     lcd.setCursor(0, 0);
-    snprintf(line0, sizeof(line0), "%s: CANH BAO! ", st.id);
+    snprintf(line0, sizeof(line0), "%s: CANH BAO! ", STATION_ID);
     lcd.print(line0);
     lcd.setCursor(0, 1);
     lcd.print("LOW MATERIAL    ");
@@ -307,7 +268,7 @@ void updateOutputs() {
   case EMERGENCY:
     lcd.clear();
     lcd.setCursor(0, 0);
-    snprintf(line0, sizeof(line0), "%s: KHAN CAP! ", st.id);
+    snprintf(line0, sizeof(line0), "%s: KHAN CAP! ", STATION_ID);
     lcd.print(line0);
     lcd.setCursor(0, 1);
     lcd.print("MACHINE FAILURE!");
@@ -317,11 +278,11 @@ void updateOutputs() {
     digitalWrite(LED_YELLOW, HIGH);
     lcd.clear();
     lcd.setCursor(0, 0);
-    snprintf(line0, sizeof(line0), "%s: TIEP NHAN ", st.id);
+    snprintf(line0, sizeof(line0), "%s: TIEP NHAN ", STATION_ID);
     lcd.print(line0);
     lcd.setCursor(0, 1);
-    if (st.technician.length() > 0) {
-      String asciiTech = formatTechForLcd(st.technician);
+    if (currentTechnician.length() > 0) {
+      String asciiTech = formatTechForLcd(currentTechnician);
       String line = "KT: " + asciiTech;
       while (line.length() < 16) line += " ";
       lcd.print(line.substring(0, 16));
@@ -332,200 +293,169 @@ void updateOutputs() {
   }
 }
 
-// =============================================================================
-//  XỬ LÝ CHUYỂN TRẠNG THÁI CHO TRẠM BẤT KỲ (stIdx)
-// =============================================================================
-void changeStationState(int stIdx, AndonState newState, const char *statusStr, const char *issueStr) {
-  if (stIdx < 0 || stIdx >= NUM_STATIONS)
-    return;
-  if (newState == stations[stIdx].state)
+void changeState(AndonState newState, const char *statusStr, const char *issueStr) {
+  if (newState == currentState)
     return;
 
-  AndonState prevState = stations[stIdx].state;
-  stations[stIdx].state = newState;
+  previousState = currentState;
+  currentState = newState;
 
-  // Lưu trạng thái của từng trạm vào NVS Flash để khôi phục khi mất điện
-  preferences.putInt(stations[stIdx].nvsKey, (int)newState);
-
-  Serial.printf("[FSM][%s] %d -> %d\n", stations[stIdx].id, prevState, newState);
-
-  // Nếu trạm vừa đổi trạng thái chính là trạm đang hiển thị trên Wokwi thì cập nhật LED/LCD ngay
-  if (stIdx == activeIdx) {
-    updateOutputs();
-  }
-  publishStationStatus(stIdx, statusStr, issueStr);
-}
-
-int findStationIndex(const char *stationId) {
-  if (!stationId) return -1;
-  for (int i = 0; i < NUM_STATIONS; i++) {
-    if (strcmp(stations[i].id, stationId) == 0) {
-      return i;
-    }
-  }
-  return -1;
+  preferences.putInt("fsm_state", (int)currentState);
+  // Once saved, let the network task send while the LCD updates.
+  publishStatus(statusStr, issueStr);
+  updateOutputs();
+  Serial.printf("[FSM][%s/%s] %d -> %d\n", LINE_ID, STATION_ID, previousState, currentState);
 }
 
 // =============================================================================
-//  CALLBACK NHẬN LỆNH MQTT TỪ WEB DASHBOARD CHO MỌI TRẠM (ST01, ST02, ST03)
+//  CALLBACK NHẬN LỆNH MQTT RIÊNG CHO TRẠM NÀY
 // =============================================================================
-void onMqttMessage(char *topic, byte *payload, unsigned int length) {
+void onMqttMessage(char *, byte *payload, unsigned int length) {
+  CommandMessage message{};
+  if (length > sizeof(message.payload)) return;
+  memcpy(message.payload, payload, length);
+  message.length = length;
+  if (xQueueSend(commandQueue, &message, 0) != pdPASS) {
+    Serial.println("[MQTT] Bo dem lenh day");
+  } else {
+    xSemaphoreGive(controlReady);
+  }
+}
+
+void handleCommand(const CommandMessage &message) {
   StaticJsonDocument<256> doc;
-  DeserializationError err = deserializeJson(doc, payload, length);
-
-  if (err) {
-    Serial.printf("[RX] Loi parse JSON: %s\n", err.c_str());
-    return;
-  }
+  DeserializationError err = deserializeJson(doc, message.payload, message.length);
+  if (err) return;
 
   const char *cmd = doc["command"].as<const char *>();
   const char *stationId = doc["station_id"].as<const char *>();
   const char *tech = doc["technician"].as<const char *>();
   const char *issueType = doc["issue_type"].as<const char *>();
 
-  int stIdx = findStationIndex(stationId);
-  if (!cmd || stIdx < 0) {
-    Serial.println("[RX] Bo qua: station_id khong hop le hoac thieu truong");
+  if (!cmd || !stationId || strcmp(stationId, STATION_ID) != 0) {
     return;
   }
 
-  Serial.printf("[RX] Lenh: %s cho tram: %s\n", cmd, stationId);
+  Serial.printf("[RX][%s/%s] Nhan lenh: %s\n", LINE_ID, STATION_ID, cmd);
 
-  // 1. Lệnh ACKNOWLEDGE: Tiếp nhận sự cố tại trạm tương ứng
   if (strcmp(cmd, "ACKNOWLEDGE") == 0) {
-    if (stations[stIdx].state == WARNING || stations[stIdx].state == EMERGENCY) {
-      if (tech && strlen(tech) > 0) {
-        stations[stIdx].technician = String(tech);
-      } else {
-        stations[stIdx].technician = "KT. VIEN";
-      }
-      changeStationState(stIdx, ACKNOWLEDGED, "ACKNOWLEDGED", "IN_REPAIR");
-      Serial.printf("[FSM][%s] -> ACKNOWLEDGED boi: %s\n", stationId, stations[stIdx].technician.c_str());
+    if (currentState == WARNING || currentState == EMERGENCY) {
+      currentTechnician = (tech && strlen(tech) > 0) ? String(tech) : "KT. VIEN";
+      changeState(ACKNOWLEDGED, "ACKNOWLEDGED", "IN_REPAIR");
     }
-  }
-  // 2. Lệnh RESET: Khôi phục trạm về NORMAL
-  else if (strcmp(cmd, "RESET") == 0) {
-    stations[stIdx].technician = "";
-    changeStationState(stIdx, NORMAL, "NORMAL", "NONE");
-    Serial.printf("[FSM][%s] -> NORMAL: Tram da reset hoan tat\n", stationId);
-  }
-  // 3. Lệnh SIMULATE (Hỗ trợ kích hoạt giả lập lỗi từ xa cho bất kỳ trạm nào khi demo)
-  else if (strcmp(cmd, "TRIGGER_WARNING") == 0) {
-    if (stations[stIdx].state == NORMAL) {
-      changeStationState(stIdx, WARNING, "WARNING", issueType ? issueType : "MATERIAL_LOW");
+  } else if (strcmp(cmd, "RESET") == 0) {
+    currentTechnician = "";
+    changeState(NORMAL, "NORMAL", "NONE");
+  } else if (strcmp(cmd, "TRIGGER_WARNING") == 0) {
+    if (currentState == NORMAL) {
+      changeState(WARNING, "WARNING", issueType ? issueType : "MATERIAL_LOW");
     }
-  }
-  else if (strcmp(cmd, "TRIGGER_EMERGENCY") == 0) {
-    if (stations[stIdx].state != EMERGENCY) {
-      changeStationState(stIdx, EMERGENCY, "EMERGENCY", issueType ? issueType : "MACHINE_FAIL");
+  } else if (strcmp(cmd, "TRIGGER_EMERGENCY") == 0) {
+    if (currentState != EMERGENCY) {
+      changeState(EMERGENCY, "EMERGENCY", issueType ? issueType : "MACHINE_FAIL");
     }
   }
 }
 
 // =============================================================================
-//  KẾT NỐI WIFI & MQTT
+//  WIFI & MQTT (CLIENT ID RIÊNG + LAST WILL TRÊN TOPIC PRESENCE)
 // =============================================================================
 void setupWiFi() {
-  Serial.println("\n[WiFi] Dang ket noi...");
+  Serial.printf("\n[WiFi][%s/%s] Dang ket noi...\n", LINE_ID, STATION_ID);
   WiFi.mode(WIFI_STA);
+  WiFi.setSleep(false);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-
-  int attempts = 0;
-  while (WiFi.status() != WL_CONNECTED && attempts < 50) {
-    delay(200);
-    Serial.print(".");
-    attempts++;
-  }
-
-  if (WiFi.status() == WL_CONNECTED) {
-    Serial.printf("\n[WiFi] Da ket noi! IP: %s\n", WiFi.localIP().toString().c_str());
-  } else {
-    Serial.println("\n[WiFi] Khong ket noi duoc, se thu lai...");
-  }
 }
 
 bool reconnectMQTT() {
-  String clientId = "ESP32-ANDON-MULTI-" + String(random(0xFFFF), HEX);
-  Serial.printf("[MQTT] Dang ket noi voi ID: %s...\n", clientId.c_str());
+  String clientId = String("ESP32-ANDON-") + LINE_ID + "-" + STATION_ID + "-" + String(random(0xFFFF), HEX);
+  Serial.printf("[MQTT][%s/%s] Ket noi voi clientId: %s...\n", LINE_ID, STATION_ID, clientId.c_str());
 
-  const char *lwtPayload = "{\"station_id\":\"ALL\",\"status\":\"OFFLINE\",\"issue_type\":\"HARDWARE_DISCONNECTED\",\"timestamp\":0}";
+  // Cấu hình Last Will (LWT) trên topic presence (QoS 1, retain = true)
+  const char *lwtPayload =
+      "{\"line_id\":\"" LINE_ID "\",\"station_id\":\"" STATION_ID
+      "\",\"online\":false,\"status\":\"OFFLINE\"}";
 
-  if (mqttClient.connect(clientId.c_str(), TOPICS_STATUS[0], 1, false, lwtPayload)) {
-    Serial.println("[MQTT] Da ket noi broker thanh cong (Multi-Station Mode)!");
+  if (mqttClient.connect(clientId.c_str(), TOPIC_PRESENCE, 1, true, lwtPayload)) {
+    espClient.setNoDelay(true);
+    Serial.printf("[MQTT][%s/%s] Ket noi thanh cong (LWT tren %s)!\n", LINE_ID, STATION_ID, TOPIC_PRESENCE);
 
-    // Subscribe wildcard nhận lệnh cho cả ST01, ST02, ST03
-    mqttClient.subscribe(TOPIC_COMMAND_WILDCARD, 0);
-    Serial.printf("[MQTT] Subscribed Wildcard: %s\n", TOPIC_COMMAND_WILDCARD);
-
-    flushOfflineIncidents();
-
-    // Gửi ngay trạng thái hiện tại của cả 3 trạm khi vừa kết nối
-    for (int i = 0; i < NUM_STATIONS; i++) {
-      const char *statusStr = "NORMAL";
-      const char *issueStr = "NONE";
-      getStateStrings(stations[i].state, statusStr, issueStr);
-      publishStationStatus(i, statusStr, issueStr);
-    }
+    mqttClient.subscribe(TOPIC_COMMAND, 0);
+    publishPresenceOnline();
     return true;
   }
 
-  Serial.printf("[MQTT] That bai, ma loi: %d\n", mqttClient.state());
+  Serial.printf("[MQTT][%s/%s] That bai, ma loi: %d\n", LINE_ID, STATION_ID, mqttClient.state());
   return false;
 }
 
-// =============================================================================
-//  QUÉT 4 NÚT NHẤN VẬT LÝ TRÊN WOKWI (NON-BLOCKING DEBOUNCE)
-// =============================================================================
-void scanButtons() {
-  unsigned long now = millis();
-  if (now - lastButtonPress < DEBOUNCE_DELAY)
-    return;
-
-  // --- BTN_STA (GPIO 32 - Nút Xanh Dương): Chuyển trạm ST01 -> ST02 -> ST03 ---
-  if (digitalRead(BTN_STA) == LOW) {
-    lastButtonPress = now;
-    activeIdx = (activeIdx + 1) % NUM_STATIONS;
-    Serial.printf("\n[STATION SWITCH] >>> Dang chon dieu khien tram: %s (%s) <<<\n",
-                  stations[activeIdx].id, stations[activeIdx].lineDesc);
-    updateOutputs();
-    return;
+void handleButtons() {
+  uint32_t events = 0;
+  uint32_t event;
+  for (unsigned int i = 0; i < 16 && xQueueReceive(buttonQueue, &event, 0) == pdPASS; ++i) {
+    events |= event;
   }
-
-  // --- BTN_FAIL (GPIO 14 - Nút Đỏ): Báo lỗi máy cho trạm đang chọn -> EMERGENCY ---
-  if (digitalRead(BTN_FAIL) == LOW && stations[activeIdx].state != EMERGENCY) {
-    lastButtonPress = now;
-    changeStationState(activeIdx, EMERGENCY, "EMERGENCY", "MACHINE_FAIL");
-    Serial.printf("[BTN][%s] MACHINE FAIL -> EMERGENCY\n", stations[activeIdx].id);
+  const unsigned long now = millis();
+  uint32_t accepted = 0;
+  for (unsigned int i = 0; i < 3; ++i) {
+    const uint32_t bit = 1U << i;
+    if ((events & bit) && now - lastButtonPress[i] >= DEBOUNCE_DELAY) {
+      lastButtonPress[i] = now;
+      accepted |= bit;
+    }
   }
-
-  // --- BTN_MAT (GPIO 12 - Nút Cam): Thiếu nguyên liệu cho trạm đang chọn -> WARNING ---
-  if (digitalRead(BTN_MAT) == LOW && stations[activeIdx].state == NORMAL) {
-    lastButtonPress = now;
-    changeStationState(activeIdx, WARNING, "WARNING", "MATERIAL_LOW");
-    Serial.printf("[BTN][%s] LOW MATERIAL -> WARNING\n", stations[activeIdx].id);
-  }
-
-  // --- BTN_RES (GPIO 27 - Nút Xanh Lá): Reset cục bộ cho trạm đang chọn -> NORMAL ---
-  if (digitalRead(BTN_RES) == LOW && stations[activeIdx].state != NORMAL) {
-    lastButtonPress = now;
-    stations[activeIdx].technician = "";
-    changeStationState(activeIdx, NORMAL, "NORMAL", "NONE");
-    Serial.printf("[BTN][%s] LOCAL RESET -> NORMAL\n", stations[activeIdx].id);
+  if (accepted & FAIL_PRESSED) {
+    changeState(EMERGENCY, "EMERGENCY", "MACHINE_FAIL");
+  } else if ((accepted & MATERIAL_PRESSED) && currentState == NORMAL) {
+    changeState(WARNING, "WARNING", "MATERIAL_LOW");
+  } else if ((accepted & RESET_PRESSED) && currentState != NORMAL) {
+    currentTechnician = "";
+    changeState(NORMAL, "NORMAL", "NONE");
   }
 }
 
-// =============================================================================
-//  HIỆU ỨNG NHẤP NHÁY LED & CÒI THEO TRẠM ĐANG CHỌN (NON-BLOCKING)
-// =============================================================================
+void runNetwork(void *) {
+  setupWiFi();
+  lastReconnectAttempt = millis() - RECONNECT_INTERVAL;
+  bool wasOnline = false;
+  for (;;) {
+    const unsigned long now = millis();
+    if (WiFi.status() != WL_CONNECTED) {
+      if (wasOnline) espClient.stop();
+      wasOnline = false;
+      if (now - lastReconnectAttempt >= RECONNECT_INTERVAL) {
+        lastReconnectAttempt = now;
+        WiFi.reconnect();
+      }
+    } else {
+      if (!mqttClient.connected() &&
+          (!wasOnline || now - lastReconnectAttempt >= RECONNECT_INTERVAL)) {
+        lastReconnectAttempt = now;
+        reconnectMQTT();
+      }
+      wasOnline = true;
+      if (mqttClient.loop()) {
+        StatusMessage message;
+        if (xQueuePeek(statusQueue, &message, 0) == pdPASS &&
+            mqttClient.publish(TOPIC_STATUS, message.payload, false)) {
+          xQueueReceive(statusQueue, &message, 0);
+          if (uxQueueMessagesWaiting(statusQueue) > 0) continue;
+        }
+      }
+    }
+    // Outbound events wake this task immediately. The timeout services MQTT receive.
+    xSemaphoreTake(statusReady, pdMS_TO_TICKS(10));
+  }
+}
+
 void handleBlinkEffects() {
   unsigned long now = millis();
   unsigned long blinkInterval;
-  AndonState activeState = stations[activeIdx].state;
 
-  if (activeState == EMERGENCY) {
-    blinkInterval = BLINK_EMERGENCY; // 200ms
-  } else if (activeState == WARNING) {
-    blinkInterval = BLINK_WARNING;   // 700ms
+  if (currentState == EMERGENCY) {
+    blinkInterval = BLINK_EMERGENCY;
+  } else if (currentState == WARNING) {
+    blinkInterval = BLINK_WARNING;
   } else {
     return;
   }
@@ -534,56 +464,43 @@ void handleBlinkEffects() {
     lastBlinkTime = now;
     blinkState = !blinkState;
 
-    if (activeState == EMERGENCY) {
+    if (currentState == EMERGENCY) {
       digitalWrite(LED_RED, blinkState ? HIGH : LOW);
-      if (blinkState) {
-        tone(BUZZER, 1200);
-      } else {
-        noTone(BUZZER);
-      }
-    } else if (activeState == WARNING) {
+      if (blinkState) tone(BUZZER, 1200);
+      else noTone(BUZZER);
+    } else if (currentState == WARNING) {
       digitalWrite(LED_YELLOW, blinkState ? HIGH : LOW);
-      if (blinkState) {
-        tone(BUZZER, 600);
-      } else {
-        noTone(BUZZER);
-      }
+      if (blinkState) tone(BUZZER, 600);
+      else noTone(BUZZER);
     }
   }
 }
 
-// =============================================================================
-//  HEARTBEAT: Gửi trạng thái định kỳ của cả 3 trạm lên Broker
-// =============================================================================
 void handleHeartbeat() {
   unsigned long now = millis();
-
-  if (mqttClient.connected() && (now - lastStatusPublish >= STATUS_INTERVAL)) {
+  if (uxQueueMessagesWaiting(statusQueue) == 0 && now - lastStatusPublish >= STATUS_INTERVAL) {
     lastStatusPublish = now;
-
-    for (int i = 0; i < NUM_STATIONS; i++) {
-      const char *statusStr = "NORMAL";
-      const char *issueStr = "NONE";
-      getStateStrings(stations[i].state, statusStr, issueStr);
-      publishStationStatus(i, statusStr, issueStr);
-    }
+    const char *statusStr = "NORMAL";
+    const char *issueStr = "NONE";
+    getStateStrings(currentState, statusStr, issueStr);
+    publishStatus(statusStr, issueStr);
   }
 }
 
-// =============================================================================
-//  SETUP
-// =============================================================================
 void setup() {
   Serial.begin(115200);
+  randomSeed(micros());
+
   Serial.println("\n==================================================");
-  Serial.println("  SMART ANDON SYSTEM v3.0 - MULTI-STATION EDITION");
-  Serial.println("  Quan ly Da tram: ST01 | ST02 | ST03 (Line 1)");
+  Serial.printf("  SMART ANDON v3.2 - %s / %s\n", LINE_ID, STATION_ID);
+  Serial.printf("  Status  : %s\n", TOPIC_STATUS);
+  Serial.printf("  Command : %s\n", TOPIC_COMMAND);
+  Serial.printf("  Presence: %s\n", TOPIC_PRESENCE);
   Serial.println("==================================================\n");
 
   pinMode(BTN_FAIL, INPUT_PULLUP);
   pinMode(BTN_MAT, INPUT_PULLUP);
   pinMode(BTN_RES, INPUT_PULLUP);
-  pinMode(BTN_STA, INPUT_PULLUP);
 
   pinMode(LED_RED, OUTPUT);
   pinMode(LED_YELLOW, OUTPUT);
@@ -593,11 +510,15 @@ void setup() {
   lcd.init();
   lcd.backlight();
   lcd.setCursor(0, 0);
-  lcd.print("SMART ANDON v3.0");
+  lcd.print("ANDON " STATION_ID " " LINE_ID);
   lcd.setCursor(0, 1);
-  lcd.print("Multi-Station...");
+  lcd.print("Khoi dong...    ");
 
-  setupWiFi();
+  statusQueue = xQueueCreate(32, sizeof(StatusMessage));
+  commandQueue = xQueueCreate(8, sizeof(CommandMessage));
+  controlReady = xSemaphoreCreateBinary();
+  statusReady = xSemaphoreCreateBinary();
+  configASSERT(statusQueue && commandQueue && controlReady && statusReady);
 
   mqttClient.setServer(MQTT_BROKER, MQTT_PORT);
   mqttClient.setCallback(onMqttMessage);
@@ -605,37 +526,32 @@ void setup() {
   mqttClient.setKeepAlive(90);
   mqttClient.setSocketTimeout(15);
 
-  // Khôi phục trạng thái của cả 3 trạm từ NVS Flash sau mất điện
   preferences.begin("andon", false);
-  for (int i = 0; i < NUM_STATIONS; i++) {
-    int saved = preferences.getInt(stations[i].nvsKey, NORMAL);
-    if (saved == EMERGENCY || saved == WARNING) {
-      stations[i].state = (AndonState)saved;
-      Serial.printf("[NVS] Khoi phuc su co tram %s sau mat dien: %d\n", stations[i].id, saved);
-    } else {
-      stations[i].state = NORMAL;
-    }
+  int savedState = preferences.getInt("fsm_state", NORMAL);
+  if (savedState == EMERGENCY || savedState == WARNING) {
+    currentState = (AndonState)savedState;
+  } else {
+    currentState = NORMAL;
   }
   updateOutputs();
-
-  Serial.println("[SETUP] He thong Da tram (ST01, ST02, ST03) san sang!\n");
+  buttonQueue = xQueueCreate(16, sizeof(uint32_t));
+  configASSERT(buttonQueue);
+  for (auto &lastPress : lastButtonPress) lastPress = millis() - DEBOUNCE_DELAY;
+  attachInterruptArg(BTN_FAIL, onButtonInterrupt, reinterpret_cast<void *>(FAIL_PRESSED), FALLING);
+  attachInterruptArg(BTN_MAT, onButtonInterrupt, reinterpret_cast<void *>(MATERIAL_PRESSED), FALLING);
+  attachInterruptArg(BTN_RES, onButtonInterrupt, reinterpret_cast<void *>(RESET_PRESSED), FALLING);
+  const BaseType_t networkStarted = xTaskCreate(runNetwork, "andon-network", 6144, nullptr, 1, nullptr);
+  if (networkStarted != pdPASS) Serial.println("[MQTT] Khong khoi dong duoc tac vu mang");
+  lastStatusPublish = millis() - STATUS_INTERVAL;
 }
 
-// =============================================================================
-//  LOOP (NON-BLOCKING 100%)
-// =============================================================================
 void loop() {
-  if (!mqttClient.connected()) {
-    unsigned long now = millis();
-    if (now - lastReconnectAttempt >= RECONNECT_INTERVAL) {
-      lastReconnectAttempt = now;
-      reconnectMQTT();
-    }
-  } else {
-    mqttClient.loop();
-  }
-
-  scanButtons();
+  handleButtons();
+  CommandMessage message;
+  if (xQueueReceive(commandQueue, &message, 0) == pdPASS) handleCommand(message);
   handleBlinkEffects();
   handleHeartbeat();
+  if (uxQueueMessagesWaiting(buttonQueue) == 0 && uxQueueMessagesWaiting(commandQueue) == 0) {
+    xSemaphoreTake(controlReady, pdMS_TO_TICKS(20));
+  }
 }

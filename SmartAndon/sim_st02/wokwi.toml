@@ -1,0 +1,9 @@
+# =============================================================================
+# SMART ANDON SYSTEM - Wokwi Configuration (Trạm ST02 - Gia công CNC)
+# Mở thư mục sim_st02 bằng cửa sổ VS Code thứ 2 để chạy song song với ST01
+# =============================================================================
+
+[wokwi]
+version = 1
+elf = "../.pio/build/st02/firmware.elf"
+firmware = "../.pio/build/st02/firmware.bin"
