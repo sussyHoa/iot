@@ -3,540 +3,166 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Smart Andon SCADA — Multi-Station</title>
+  <title>Smart Andon | Bảng vận hành</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@600;700&family=Source+Sans+3:wght@400;500;600;650;700&display=swap" rel="stylesheet" />
 
   <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
   <style>
     :root {
-      --green:   #10b981;
-      --amber:   #f59e0b;
-      --red:     #ef4444;
-      --blue:    #38bdf8;
-      --cyan:    #0284c7;
-      --muted:   #64748b;
-
-      --bg:      #0b1120;
-      --surface: #111827;
-      --card:    #161f32;
-      --slot:    #0d1424;
-      --border:  #243047;
-      --text:    #f8fafc;
-      --sub:     #94a3b8;
-
-      --mono:    'JetBrains Mono', Consolas, monospace;
-      --sans:    'Inter', system-ui, sans-serif;
+      color-scheme: dark;
+      --surface: #1b2831;
+      --background: #121a21;
+      --ink: #d5dfe5;
+      --steel: #1d303b;
+      --rule: #344954;
+      --muted: #a8b9c3;
+      --blue: #8fc2d5;
+      --action: #2b5366;
+      --green: #8bc9aa;
+      --amber: #e5ba78;
+      --red: #eca09e;
+      --font: "Source Sans 3", "Segoe UI", sans-serif;
+      --head: "Barlow", "Segoe UI", sans-serif;
+      --mono: var(--font);
+      --station-columns: minmax(130px, 1fr) minmax(182px, 1.45fr) minmax(90px, .62fr) minmax(154px, 1fr) minmax(164px, 1.05fr);
     }
-
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: var(--sans);
-      background: var(--bg);
-      color: var(--text);
-      min-height: 100vh;
-      line-height: 1.45;
-      -webkit-font-smoothing: antialiased;
-    }
-
-    .app {
-      max-width: 1380px;
-      margin: 0 auto;
-      padding: 16px 20px 36px;
-    }
-
-    /* ===== 1. HEADER GỌN 1 DÒNG (LOGO + TABS + TRẠNG THÁI + ĐỒNG HỒ) ===== */
-    .topbar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px 18px;
-      margin-bottom: 14px;
-      flex-wrap: wrap;
-    }
-
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-    .brand-dot {
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      background: var(--amber);
-      transition: all 0.2s;
-    }
-    .brand-dot.connected    { background: var(--green); box-shadow: 0 0 8px rgba(16, 185, 129, 0.8); }
-    .brand-dot.disconnected { background: var(--red);   box-shadow: 0 0 8px rgba(239, 68, 68, 0.8); }
-
-    .brand h1 {
-      font-family: var(--mono);
-      font-size: 1.05rem;
-      font-weight: 800;
-      letter-spacing: 0.6px;
-      color: #fff;
-    }
-    .brand-status {
-      font-family: var(--mono);
-      font-size: 0.7rem;
-      color: var(--sub);
-      padding: 2px 8px;
-      background: var(--slot);
-      border: 1px solid var(--border);
-      border-radius: 999px;
-    }
-
-    /* 3 TABS ĐIỀU HƯỚNG CHÍNH */
-    .nav-tabs {
-      display: flex;
-      gap: 6px;
-      background: var(--slot);
-      padding: 4px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-    }
-    .nav-tab {
-      font-family: var(--sans);
-      font-size: 0.82rem;
-      font-weight: 600;
-      color: var(--sub);
-      background: transparent;
-      border: none;
-      padding: 6px 14px;
-      border-radius: 6px;
-      cursor: pointer;
-      transition: all 0.15s;
-    }
-    .nav-tab:hover { color: #fff; }
-    .nav-tab.active {
-      background: var(--cyan);
-      color: #fff;
-    }
-
-    .clock {
-      font-family: var(--mono);
-      font-size: 0.8rem;
-      font-weight: 600;
-      color: #cbd5e1;
-      background: var(--slot);
-      border: 1px solid var(--border);
-      padding: 5px 11px;
-      border-radius: 6px;
-    }
-
-    /* BANNER LEO THANG (CHỈ HIỆN KHI QUÁ 60s CHƯA ACK) */
-    .escalation-banner {
-      display: none;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      background: rgba(153, 27, 27, 0.92);
-      border: 1px solid var(--red);
-      border-radius: 8px;
-      padding: 10px 16px;
-      margin-bottom: 14px;
-      font-size: 0.84rem;
-    }
-
-    /* TAB PANELS */
-    .tab-panel { display: none; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--background); color: var(--ink); font: 1rem/1.4 var(--font); }
+    button, select { font: inherit; }
+    button { cursor: pointer; }
+    button:focus-visible, select:focus-visible { outline: 3px solid #8fc2d5; outline-offset: 3px; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 28px; padding: 0 max(24px, calc((100vw - 1392px) / 2)); background: var(--steel); color: #d5dfe5; border-bottom: 4px solid #344954; }
+    .brand { display: flex; align-items: baseline; gap: 12px; white-space: nowrap; }
+    .brand h1 { margin: 0; font: 700 1.45rem/1 var(--head); }
+    .brand-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #d1ae65; align-self: center; flex: none; }
+    .brand-dot.connected { background: #77d3ac; }.brand-dot.disconnected { background: #f18a8d; }
+    .brand-status { color: var(--muted); font-size: .84rem; }
+    .brand .brand-status { color: #a8b9c3; }
+    .nav-tabs { display: flex; gap: 8px; align-self: stretch; }
+    .nav-tab { border: 0; border-bottom: 3px solid transparent; color: #c3d0d7; background: transparent; padding: 18px 12px 15px; white-space: nowrap; }
+    .nav-tab:hover, .nav-tab.active { background: #283d49; color: #d5dfe5; }
+    .nav-tab.active { border-bottom-color: #8fc2d5; font-weight: 650; }
+    .clock, .st-timer, .kpi-val, td { font-variant-numeric: tabular-nums; }
+    .clock { color: #becdd5; font-weight: 650; }
+    .tab-panel { display: none; width: min(100% - 48px, 1392px); margin: 26px auto 36px; }
     .tab-panel.active { display: block; }
-
-    /* ===== 2. THANH CÔNG CỤ GỌN (ĐẾM TRẠNG THÁI + KTV + LỌC) ===== */
-    .toolbar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px 16px;
-      margin-bottom: 16px;
-      flex-wrap: wrap;
+    .escalation-banner { display: none; max-width: 1392px; margin: 16px auto 0; padding: 10px 16px; align-items: center; justify-content: space-between; gap: 12px; background: #302529; border-left: 4px solid var(--red); color: var(--red); }
+    .monitor-heading { margin: 0 0 10px; font: 700 clamp(1.8rem, 4vw, 2.4rem)/1.15 var(--head); }
+    .status-chips { display: flex; flex-wrap: wrap; row-gap: 6px; margin-bottom: 20px; }
+    .chip { display: inline-flex; align-items: center; gap: 7px; padding: 0 17px; border-left: 1px solid var(--rule); color: var(--muted); font-size: .92rem; }
+    .chip:first-child { padding-left: 0; border-left: 0; }
+    .chip::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--signal, var(--muted)); }
+    .chip.emg { --signal: #d98485; }.chip.warn { --signal: #d2a15a; }
+    .chip.ack { --signal: #77abc2; }.chip.norm { --signal: #71aa8e; }
+    .chip span { color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+    .board { background: var(--surface); border: 1px solid var(--rule); border-radius: 4px; }
+    .toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; min-height: 68px; padding: 12px 18px; }
+    .toolbar h3 { margin: 0; font: 700 1.15rem/1.2 var(--head); }
+    .toolbar-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+    .select-clean, .btn, .pill { color: var(--ink); background: var(--surface); border: 1px solid #485c67; border-radius: 3px; min-height: 36px; padding: 6px 10px; }
+    .select-clean { max-width: 100%; }
+    .station-columns, .station-card { display: grid; grid-template-columns: var(--station-columns); align-items: center; gap: 14px; padding-inline: 18px; }
+    .station-columns { min-height: 38px; background: #273a45; border-block: 1px solid var(--rule); color: #b7c8d2; font-size: .89rem; font-weight: 700; }
+    .station-card { position: relative; min-height: 96px; padding-block: 12px; border-top: 1px solid #344954; }
+    .station-card:first-child { border-top: 0; }
+    .station-card:nth-child(even) { background: #202d36; }
+    .station-card[data-status="EMERGENCY"] { background: #30262b; }
+    .station-card[data-status="WARNING"] { background: #302d25; }
+    .station-card[data-status="ACKNOWLEDGED"] { background: #23343e; }
+    .st-head, .st-state-wrap { min-width: 0; }
+    .st-name { display: flex; flex-direction: column; }
+    .st-id { font: 700 1.36rem/1.1 var(--head); color: var(--ink); }
+    .st-sub { margin-top: 3px; color: #bdccd3; }
+    .st-line-tag, .st-meta, .st-reason { color: var(--muted); font-size: .83rem; overflow-wrap: anywhere; }
+    .st-line-tag { display: inline-block; margin-top: 2px; }
+    .st-main, .st-actions { display: contents; }
+    .st-left { display: flex; align-items: center; gap: 10px; }
+    .tower { display: grid; gap: 3px; padding: 4px; border: 1px solid #516572; border-radius: 3px; background: #17232b; flex: none; }
+    .lamp { width: 10px; height: 8px; border-radius: 2px; background: #455561; }
+    .lamp.r.on { background: #f47778; }.lamp.y.pulse,.lamp.y.solid { background: #f4bc55; }.lamp.g.on { background: #7cce9c; }
+    .st-state { font-weight: 700; color: var(--green); }
+    .st-reason { margin-top: 2px; }.st-reason:empty { display: none; }
+    .st-timer { color: var(--muted); font-weight: 650; letter-spacing: .025em; }
+    .st-timer.active { color: var(--ink); }
+    .btn-group { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+    .btn { font-size: .86rem; font-weight: 650; white-space: nowrap; }
+    .btn:hover:not(:disabled), .pill:hover { background: #2b404c; }
+    .btn:disabled { cursor: not-allowed; background: #222f38; color: #82949f; border-color: #394c57; }
+    .btn-ack:not(:disabled) { background: var(--action); border-color: #50778a; color: #d5dfe5; }
+    .btn-ack:not(:disabled):hover { background: #366478; }
+    .btn-sim-w { color: var(--amber); }.btn-sim-e { color: var(--red); }
+    .kpi-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin-top: 20px; background: var(--surface); border: 1px solid var(--rule); }
+    .kpi-box { padding: 11px 16px; border-left: 1px solid var(--rule); }
+    .kpi-box:first-child { border-left: 0; }
+    .kpi-label { font-size: .86rem; color: var(--muted); }
+    .kpi-val { font: 700 1.7rem/1.1 var(--head); margin-top: 5px; }
+    .top-cause-bar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; padding: 10px 0; color: var(--muted); }
+    .top-cause-bar strong { color: var(--ink); }
+    .panel, .panel-card { min-width: 0; margin-bottom: 16px; background: var(--surface); border: 1px solid var(--rule); }
+    .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 14px; background: #223540; border-bottom: 1px solid var(--rule); }
+    .panel-title { font: 700 1.06rem/1.25 var(--head); }
+    .chart-box { position: relative; height: 238px; min-width: 0; padding: 12px; }
+    .charts-2col,.rca-layout,.log-grid { display: grid; gap: 16px; margin-bottom: 16px; grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .log-grid { grid-template-columns: minmax(0, 2.6fr) minmax(210px, 1fr); }
+    .pill-row { display: flex; flex-wrap: wrap; gap: 5px; }
+    .pill { font-size: .85rem; }.pill.active { background: var(--steel); border-color: var(--steel); color: #d5dfe5; }
+    .rca-list { padding: 12px; }.rca-row { margin-bottom: 10px; }
+    .rca-row-top { display: flex; justify-content: space-between; gap: 8px; font-size: .87rem; }
+    .rca-track { height: 5px; background: #31434e; margin-top: 5px; }.rca-fill { height: 100%; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: .87rem; }
+    th,td { padding: 8px 10px; border-bottom: 1px solid #344954; text-align: left; }
+    th { background: #273a45; color: #b7c8d2; white-space: nowrap; }
+    .tag { white-space: nowrap; font-weight: 650; }
+    .tag-line,.tag-st { color: var(--blue); }.tag-emg { color: var(--red); }.tag-warn { color: var(--amber); }
+    .log-feed { list-style: none; margin: 0; padding: 0 12px; max-height: 420px; overflow: auto; font-size: .85rem; }
+    .log-feed li { padding: 7px 0; border-bottom: 1px solid #344954; overflow-wrap: anywhere; }
+    .log-feed .emergency { color: var(--red); }.log-feed .warning { color: var(--amber); }.log-feed .acknowledged { color: var(--blue); }
+    .empty-msg { padding: 12px; color: var(--muted); }
+    .modal-overlay { display: none; position: fixed; inset: 0; z-index: 2; background: #0b1118b3; align-items: center; justify-content: center; padding: 16px; }
+    .modal-overlay.active { display: flex; }
+    .modal-box { width: min(100%, 440px); background: var(--surface); border: 1px solid var(--rule); border-top: 4px solid var(--steel); border-radius: 4px; padding: 18px; }
+    .modal-box h3 { margin: 0; font: 700 1.25rem/1.2 var(--head); }
+    .modal-box p { color: var(--muted); }
+    .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+    .modal-actions .btn-reset { color: #d5dfe5; background: var(--action); border-color: #50778a; }
+    .modal-actions .btn-reset:hover { background: #366478; }
+    @media (max-width: 950px) {
+      .topbar { flex-wrap: wrap; gap: 0 14px; padding: 12px 18px 0; }
+      .nav-tabs { order: 1; width: 100%; overflow-x: auto; }
+      .nav-tab { padding: 9px 10px; }
+      .tab-panel { width: calc(100% - 32px); margin-top: 18px; }
+      .station-columns { display: none; }
+      .station-card { grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto; gap: 10px; }
+      .st-actions { display: flex; flex-wrap: wrap; gap: 8px; grid-column: 1 / -1; }
+      .st-actions .btn-group { grid-template-columns: auto auto; }
+      .log-grid { grid-template-columns: minmax(0,1fr); }
     }
-    .status-chips {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
+    @media (min-width: 640px) and (max-width: 950px) {
+      .station-card { grid-template-columns: minmax(100px, 1fr) minmax(140px, 1.35fr) 52px minmax(154px, 1fr); }
+      .st-actions { display: grid; grid-column: auto; gap: 5px; }
+      .st-actions .btn-group { grid-template-columns: 1fr 1fr; }
     }
-    .chip {
-      font-family: var(--mono);
-      font-size: 0.75rem;
-      font-weight: 700;
-      padding: 4px 10px;
-      border-radius: 999px;
-      background: var(--slot);
-      border: 1px solid var(--border);
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
+    @media (max-width: 560px) {
+      .tab-panel { width: calc(100% - 20px); }
+      .brand { gap: 7px; }.brand h1 { font-size: 1.2rem; }
+      .clock { font-size: .84rem; }
+      .toolbar, .station-card { padding-inline: 10px; }
+      .toolbar-controls { display: grid; width: 100%; grid-template-columns: 1fr 1fr; }
+      .station-card { grid-template-columns: minmax(0,1fr) minmax(0,1.2fr); }
+      .st-timer { grid-column: 2; justify-self: start; }
+      .st-actions .btn-group { flex: 1; grid-template-columns: 1fr 1fr; }
+      .st-actions .btn { padding-inline: 6px; }
+      .chip { padding-inline: 8px; }
+      .kpi-strip { grid-template-columns: repeat(2, minmax(0,1fr)); }
+      .kpi-box { border-bottom: 1px solid var(--rule); }.kpi-box:nth-child(odd) { border-left: 0; }
+      .charts-2col,.rca-layout { grid-template-columns: minmax(0,1fr); }
     }
-    .chip.emg  { color: #fca5a5; border-color: rgba(239,68,68,0.45); }
-    .chip.warn { color: #fde68a; border-color: rgba(245,158,11,0.45); }
-    .chip.ack  { color: #7dd3fc; border-color: rgba(56,189,248,0.45); }
-    .chip.norm { color: #6ee7b7; border-color: rgba(16,185,129,0.4); }
-    .chip.off  { color: #94a3b8; border-color: rgba(100,116,139,0.4); }
-
-    .toolbar-controls {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-    .select-clean {
-      background: var(--slot);
-      border: 1px solid var(--border);
-      color: var(--text);
-      padding: 6px 10px;
-      border-radius: 6px;
-      font-size: 0.78rem;
-      font-family: var(--sans);
-      outline: none;
-      cursor: pointer;
-    }
-    .select-clean:focus { border-color: var(--blue); }
-
-    /* ===== 3. LƯỚI THẺ TRẠM TỐI GIẢN & SANG TRỌNG ===== */
-    .station-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
-      gap: 16px;
-      margin-bottom: 16px;
-    }
-
-    .station-card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-top: 4px solid var(--green);
-      border-radius: 10px;
-      padding: 16px 18px;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-      transition: transform 0.15s, border-color 0.2s, box-shadow 0.2s;
-    }
-    .station-card[data-status="NORMAL"]       { border-top-color: var(--green); }
-    .station-card[data-status="WARNING"]      { border-top-color: var(--amber); }
-    .station-card[data-status="EMERGENCY"]    { border-top-color: var(--red); box-shadow: 0 0 18px rgba(239,68,68,0.22); }
-    .station-card[data-status="ACKNOWLEDGED"] { border-top-color: var(--blue); }
-    .station-card[data-status="OFFLINE"]      { border-top-color: var(--muted); opacity: 0.72; }
-
-    .st-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-    .st-name {
-      display: flex;
-      align-items: baseline;
-      gap: 8px;
-    }
-    .st-id {
-      font-family: var(--mono);
-      font-size: 1.08rem;
-      font-weight: 800;
-      color: #fff;
-    }
-    .st-sub {
-      font-size: 0.8rem;
-      color: var(--sub);
-    }
-    .st-line-tag {
-      font-family: var(--mono);
-      font-size: 0.68rem;
-      color: var(--blue);
-      background: rgba(56,189,248,0.1);
-      padding: 2px 7px;
-      border-radius: 4px;
-    }
-
-    .st-main {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 14px;
-    }
-    .st-left {
-      display: flex;
-      align-items: center;
-      gap: 16px;
-    }
-
-    /* Đèn tháp Andon 3 màu gọn đẹp */
-    .tower {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 4px;
-      background: var(--slot);
-      border: 1px solid var(--border);
-      padding: 6px;
-      border-radius: 6px;
-      flex-shrink: 0;
-    }
-    .lamp {
-      width: 28px;
-      height: 16px;
-      border-radius: 3px;
-      transition: all 0.15s;
-    }
-    .lamp.r { background: #3b1111; }
-    .lamp.y { background: #382708; }
-    .lamp.g { background: #0c2e1f; }
-    .lamp.r.on       { background: var(--red);   box-shadow: 0 0 12px var(--red);   animation: blink-fast 0.5s infinite alternate; }
-    .lamp.y.pulse    { background: var(--amber); box-shadow: 0 0 12px var(--amber); animation: blink-slow 1.2s infinite alternate; }
-    .lamp.y.solid    { background: var(--amber); box-shadow: 0 0 8px  var(--amber); }
-    .lamp.g.on       { background: var(--green); box-shadow: 0 0 10px var(--green); }
-    @keyframes blink-fast { from { opacity: 0.35; } to { opacity: 1; } }
-    @keyframes blink-slow { from { opacity: 0.3; }  to { opacity: 1; } }
-
-    .st-state-wrap { display: flex; flex-direction: column; gap: 3px; }
-    .st-state {
-      font-family: var(--mono);
-      font-size: 1.02rem;
-      font-weight: 800;
-      color: var(--green);
-    }
-    .st-meta {
-      font-size: 0.78rem;
-      color: var(--sub);
-      min-height: 18px;
-    }
-    .st-reason {
-      font-size: 0.72rem;
-      color: #fbbf24;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      max-width: 210px;
-      min-height: 16px;
-    }
-
-    .st-timer {
-      font-family: var(--mono);
-      font-size: 1.45rem;
-      font-weight: 800;
-      color: #4ade80;
-      background: var(--slot);
-      border: 1px solid var(--border);
-      padding: 8px 14px;
-      border-radius: 8px;
-      letter-spacing: 1px;
-    }
-    .st-timer.active {
-      color: var(--red);
-      border-color: rgba(239,68,68,0.5);
-    }
-
-    .st-actions {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding-top: 10px;
-      border-top: 1px solid var(--border);
-    }
-    .btn-group { display: flex; gap: 6px; }
-
-    .btn {
-      font-family: var(--sans);
-      font-size: 0.76rem;
-      font-weight: 700;
-      padding: 7px 12px;
-      border-radius: 6px;
-      border: 1px solid var(--border);
-      background: var(--slot);
-      color: var(--text);
-      cursor: pointer;
-      transition: all 0.15s;
-    }
-    .btn:hover:not(:disabled) { filter: brightness(1.12); }
-    .btn:disabled { opacity: 0.32; cursor: not-allowed; }
-    .btn-ack   { background: #d97706; border-color: #b45309; color: #fff; }
-    .btn-reset { background: #059669; border-color: #047857; color: #fff; }
-    .btn-sim-w { color: #fbbf24; border-color: rgba(245,158,11,0.35); padding: 6px 9px; font-size: 0.72rem; }
-    .btn-sim-e { color: #f87171; border-color: rgba(239,68,68,0.4);   padding: 6px 9px; font-size: 0.72rem; }
-
-    /* ===== 4. DẢI KPI TỐI GIẢN NGAY DƯỚI 3 TRẠM ===== */
-    .kpi-strip {
-      display: grid;
-      grid-template-columns: repeat(5, 1fr);
-      gap: 12px;
-      margin-bottom: 12px;
-    }
-    @media (max-width: 900px) { .kpi-strip { grid-template-columns: repeat(2, 1fr); } }
-
-    .kpi-box {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 14px 16px;
-      text-align: center;
-    }
-    .kpi-label {
-      font-size: 0.72rem;
-      font-weight: 600;
-      color: var(--sub);
-      margin-bottom: 4px;
-    }
-    .kpi-val {
-      font-family: var(--mono);
-      font-size: 1.4rem;
-      font-weight: 800;
-      color: #fff;
-    }
-
-    .top-cause-bar {
-      background: rgba(245, 158, 11, 0.08);
-      border: 1px solid rgba(245, 158, 11, 0.3);
-      border-radius: 8px;
-      padding: 10px 16px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      font-size: 0.84rem;
-      flex-wrap: wrap;
-    }
-    .top-cause-bar strong { color: #fbbf24; }
-
-    /* ===== 5. TAB BIỂU ĐỒ & NGUYÊN NHÂN ===== */
-    .panel-card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 16px 18px;
-      margin-bottom: 16px;
-    }
-    .panel-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      margin-bottom: 14px;
-      flex-wrap: wrap;
-    }
-    .panel-title {
-      font-size: 0.9rem;
-      font-weight: 700;
-      color: #fff;
-    }
-    .charts-2col {
-      display: grid;
-      grid-template-columns: 1.3fr 1fr;
-      gap: 16px;
-      margin-bottom: 16px;
-    }
-    @media (max-width: 900px) { .charts-2col { grid-template-columns: 1fr; } }
-    .chart-box { position: relative; height: 260px; width: 100%; }
-
-    .rca-layout {
-      display: grid;
-      grid-template-columns: 1.15fr 1fr;
-      gap: 20px;
-      align-items: center;
-    }
-    @media (max-width: 900px) { .rca-layout { grid-template-columns: 1fr; } }
-    .rca-list { display: flex; flex-direction: column; gap: 8px; max-height: 260px; overflow-y: auto; }
-    .rca-row {
-      background: var(--slot);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 8px 12px;
-    }
-    .rca-row-top {
-      display: flex;
-      justify-content: space-between;
-      font-size: 0.8rem;
-      margin-bottom: 5px;
-      gap: 8px;
-    }
-    .rca-track { height: 6px; background: #1e293b; border-radius: 3px; overflow: hidden; }
-    .rca-fill  { height: 100%; border-radius: 3px; }
-
-    .pill-row { display: flex; gap: 6px; flex-wrap: wrap; }
-    .pill {
-      font-family: var(--mono);
-      font-size: 0.72rem;
-      font-weight: 700;
-      padding: 4px 10px;
-      border-radius: 6px;
-      border: 1px solid var(--border);
-      background: var(--slot);
-      color: var(--sub);
-      cursor: pointer;
-    }
-    .pill.active { background: var(--cyan); border-color: var(--cyan); color: #fff; }
-
-    /* ===== 6. TAB NHẬT KÝ & LOG ===== */
-    .log-grid {
-      display: grid;
-      grid-template-columns: 2fr 1fr;
-      gap: 16px;
-    }
-    @media (max-width: 960px) { .log-grid { grid-template-columns: 1fr; } }
-
-    .table-wrap { overflow-x: auto; max-height: 460px; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
-    th {
-      text-align: left; padding: 9px 10px; background: var(--slot); color: var(--sub);
-      font-size: 0.7rem; text-transform: uppercase; position: sticky; top: 0;
-      border-bottom: 1px solid var(--border);
-    }
-    td { padding: 8px 10px; border-bottom: 1px solid #1c2638; color: #e2e8f0; }
-    tr:hover td { background: rgba(255,255,255,0.02); }
-
-    .tag {
-      font-family: var(--mono); font-size: 0.68rem; font-weight: 700;
-      padding: 2px 6px; border-radius: 4px; display: inline-block;
-    }
-    .tag-line { background: rgba(168,85,247,0.16); color: #c084fc; }
-    .tag-st   { background: rgba(56,189,248,0.14); color: #38bdf8; }
-    .tag-emg  { background: rgba(239,68,68,0.18);  color: #f87171; }
-    .tag-warn { background: rgba(245,158,11,0.18); color: #fbbf24; }
-
-    .log-feed {
-      list-style: none; max-height: 460px; overflow-y: auto;
-      display: flex; flex-direction: column; gap: 6px;
-      font-family: var(--mono); font-size: 0.73rem;
-    }
-    .log-feed li {
-      padding: 6px 8px; background: var(--slot); border-radius: 5px;
-      border-left: 3px solid var(--border); color: #cbd5e1;
-    }
-    .log-feed li.emergency    { border-left-color: var(--red); }
-    .log-feed li.warning      { border-left-color: var(--amber); }
-    .log-feed li.acknowledged { border-left-color: var(--blue); }
-    .log-feed li.normal       { border-left-color: var(--green); }
-
-    .empty-msg { text-align: center; color: var(--sub); padding: 28px; font-style: italic; font-size: 0.82rem; }
-
-    /* MODAL */
-    .modal-overlay {
-      position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 999;
-      display: flex; align-items: center; justify-content: center; padding: 16px;
-      opacity: 0; pointer-events: none; transition: opacity 0.18s;
-    }
-    .modal-overlay.active { opacity: 1; pointer-events: auto; }
-    .modal-box {
-      background: var(--surface); border: 1px solid var(--border); border-top: 3px solid var(--green);
-      border-radius: 10px; padding: 20px; max-width: 440px; width: 100%;
-    }
-    .modal-box h3 { font-size: 1rem; margin-bottom: 10px; }
-    .modal-box p  { font-size: 0.82rem; color: var(--sub); margin-bottom: 12px; }
-    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
   </style>
 </head>
 
@@ -547,14 +173,14 @@
     <header class="topbar">
       <div class="brand">
         <span id="conn-dot" class="brand-dot"></span>
-        <h1>SMART ANDON</h1>
-        <span id="conn-text" class="brand-status">Đang kết nối...</span>
+        <h1>Smart Andon</h1>
+        <span id="conn-text" class="brand-status" role="status">Đang kết nối...</span>
       </div>
 
-      <nav class="nav-tabs">
-        <button class="nav-tab active" data-tab="monitor" onclick="switchTab('monitor')">🏭 Giám sát Trạm</button>
-        <button class="nav-tab" data-tab="charts" onclick="switchTab('charts')">📊 Biểu đồ &amp; Nguyên nhân</button>
-        <button class="nav-tab" data-tab="history" onclick="switchTab('history')">📋 Nhật ký &amp; MQTT</button>
+      <nav class="nav-tabs" aria-label="Chế độ xem">
+        <button class="nav-tab active" data-tab="monitor" onclick="switchTab('monitor')">Giám sát trạm</button>
+        <button class="nav-tab" data-tab="charts" onclick="switchTab('charts')">Biểu đồ</button>
+        <button class="nav-tab" data-tab="history" onclick="switchTab('history')">Nhật ký</button>
       </nav>
 
       <div id="clock" class="clock">00:00:00</div>
@@ -562,46 +188,51 @@
 
     <!-- CẢNH BÁO LEO THANG (CHỈ HIỆN KHI CÓ LỖI QUÁ 60s) -->
     <div id="escalation-banner" class="escalation-banner">
-      <span>🚨 <strong>Leo thang sự cố:</strong> Có trạm gặp lỗi khẩn cấp quá 60 giây chưa được tiếp nhận!</span>
+      <span><strong>Leo thang sự cố:</strong> Có trạm gặp lỗi khẩn cấp quá 60 giây chưa được tiếp nhận!</span>
       <button class="btn" onclick="document.getElementById('escalation-banner').style.display='none'">Đóng</button>
     </div>
 
     <!-- ==================== TAB 1: GIÁM SÁT TRẠM (MẶC ĐỊNH) ==================== -->
     <section id="tab-monitor" class="tab-panel active">
 
-      <div class="toolbar">
-        <div class="status-chips">
-          <span class="chip emg">🔴 Khẩn cấp: <span id="cnt-emg">0</span></span>
-          <span class="chip warn">🟡 Cảnh báo: <span id="cnt-warn">0</span></span>
-          <span class="chip ack">🔵 Bảo trì: <span id="cnt-ack">0</span></span>
-          <span class="chip norm">🟢 Bình thường: <span id="cnt-norm">3</span></span>
-          <span class="chip off">⚫ Offline: <span id="cnt-off">0</span></span>
+      <h2 class="monitor-heading">Bảng vận hành</h2>
+      <div class="status-chips" aria-label="Số trạm theo trạng thái">
+          <span class="chip emg">Khẩn cấp: <span id="cnt-emg">0</span></span>
+          <span class="chip warn">Cảnh báo: <span id="cnt-warn">0</span></span>
+          <span class="chip ack">Bảo trì: <span id="cnt-ack">0</span></span>
+          <span class="chip norm">Bình thường: <span id="cnt-norm">3</span></span>
+          <span class="chip off">Mất kết nối: <span id="cnt-off">0</span></span>
         </div>
 
-        <div class="toolbar-controls">
-          <select id="tech-select" class="select-clean" title="Chọn Kỹ thuật viên tiếp nhận">
-            <option value="Đặng Anh Khoa (Cơ khí)">👷 Đặng Anh Khoa (Cơ khí)</option>
-            <option value="Lê Ngọc Mai (Tự động hóa)">👷 Lê Ngọc Mai (Tự động hóa)</option>
-            <option value="Huỳnh Tấn Phát (Bảo trì cơ điện)">👷 Huỳnh Tấn Phát (Cơ điện)</option>
-            <option value="Quản đốc trực ban">👷 Quản đốc trực ca</option>
+      <div class="board">
+        <div class="toolbar">
+          <h3>Trạm sản xuất</h3>
+          <div class="toolbar-controls">
+          <select id="tech-select" class="select-clean" aria-label="Chọn Kỹ thuật viên tiếp nhận">
+            <option value="Đặng Anh Khoa (Cơ khí)">Đặng Anh Khoa (Cơ khí)</option>
+            <option value="Lê Ngọc Mai (Tự động hóa)">Lê Ngọc Mai (Tự động hóa)</option>
+            <option value="Huỳnh Tấn Phát (Bảo trì cơ điện)">Huỳnh Tấn Phát (Cơ điện)</option>
+            <option value="Quản đốc trực ban">Quản đốc trực ca</option>
           </select>
-          <select id="filter-line" class="select-clean" onchange="selectLine()">
+          <select aria-label="Chuyền sản xuất" id="filter-line" class="select-clean" onchange="selectLine()">
             <option value="ALL">Tất cả chuyền</option>
             <option value="line1">Chuyền: line1</option>
           </select>
-          <select id="filter-status" class="select-clean" onchange="applyGridFilters()">
+          <select aria-label="Trạng thái trạm" id="filter-status" class="select-clean" onchange="applyGridFilters()">
             <option value="ALL">Mọi trạng thái</option>
             <option value="EMERGENCY">Chỉ Khẩn cấp</option>
             <option value="WARNING">Chỉ Cảnh báo</option>
             <option value="ACKNOWLEDGED">Chỉ Đang sửa</option>
             <option value="NORMAL">Chỉ Bình thường</option>
-            <option value="OFFLINE">Chỉ Offline</option>
+            <option value="OFFLINE">Chỉ mất kết nối</option>
           </select>
         </div>
+        </div>
+        <div class="station-columns" aria-hidden="true">
+          <span>Trạm</span><span>Trạng thái</span><span>Dừng máy</span><span>Giả lập lỗi</span><span>Xử lý</span>
+        </div>
+        <div id="station-grid" class="station-grid"></div>
       </div>
-
-      <!-- LƯỚI THẺ TRẠM ĐỘNG (TỰ XẾP EMERGENCY LÊN ĐẦU) -->
-      <div id="station-grid" class="station-grid"></div>
 
       <!-- DẢI 5 CHỈ SỐ KPI NGẮN GỌN -->
       <div class="kpi-strip">
@@ -628,8 +259,8 @@
       </div>
 
       <div class="top-cause-bar">
-        <div>🎯 <strong>Nguyên nhân lỗi nhiều nhất:</strong> <span id="kpi-top-reason">Chưa có dữ liệu</span></div>
-        <button class="btn" onclick="switchTab('charts')">Xem biểu đồ chi tiết →</button>
+        <div><strong>Nguyên nhân lỗi nhiều nhất:</strong> <span id="kpi-top-reason">Chưa có dữ liệu</span></div>
+        <button class="btn" onclick="switchTab('charts')">Xem biểu đồ</button>
       </div>
     </section>
 
@@ -677,7 +308,7 @@
         <div class="panel-card" style="margin-bottom:0;">
           <div class="panel-head">
             <span class="panel-title">Nhật ký sự cố (SQLite)</span>
-            <button class="btn btn-reset" onclick="exportToCSV()">📥 Xuất CSV</button>
+            <button class="btn btn-reset" onclick="exportToCSV()">Xuất CSV</button>
           </div>
           <div class="table-wrap">
             <table>
@@ -714,10 +345,10 @@
 
   <!-- MODAL CHỌN NGUYÊN NHÂN KHI KHÔI PHỤC -->
   <div id="reset-modal" class="modal-overlay">
-    <div class="modal-box">
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="reset-modal-title">
       <h3 id="reset-modal-title">Khôi phục trạm</h3>
-      <p>Chọn nguyên nhân gốc để lưu vào cơ sở dữ liệu:</p>
-      <select id="reason-select" class="select-clean" style="width:100%; padding:9px 10px;">
+      <p>Chọn nguyên nhân trước khi khôi phục trạm.</p>
+      <select id="reason-select" aria-label="Nguyên nhân sự cố" class="select-clean" style="width:100%; padding:9px 10px;">
         <option value="M01 - Kẹt cơ khí / Gãy dao cụ">M01 — Kẹt cơ khí / Gãy dao cụ</option>
         <option value="M02 - Động cơ quá tải / Quá nhiệt">M02 — Động cơ quá tải / Quá nhiệt</option>
         <option value="E01 - Cảm biến quang bị bẩn / Sai vị trí">E01 — Cảm biến quang bị bẩn / Sai vị trí</option>
@@ -758,14 +389,14 @@
 
     const SEVERITY_PRIORITY = { EMERGENCY: 0, WARNING: 1, ACKNOWLEDGED: 2, OFFLINE: 3, NORMAL: 4 };
     const STATION_SUBTITLES = { ST01: 'Cấp phôi', ST02: 'Gia công CNC', ST03: 'Đóng gói & QC' };
-    const RCA_PALETTE = ['#ef4444', '#f59e0b', '#38bdf8', '#a855f7', '#10b981', '#ec4899', '#64748b'];
+    const RCA_PALETTE = ['#7aaec2', '#c59a61', '#7cad9c', '#a292b8', '#78a3b8', '#bc8994', '#91a1ad'];
 
     const STATUS_UI = {
-      NORMAL:       { label: 'BÌNH THƯỜNG', color: 'var(--green)', meta: 'Đang chạy ổn định' },
-      WARNING:      { label: 'THIẾU LIỆU',  color: 'var(--amber)', meta: 'Cần tiếp tế phôi' },
-      EMERGENCY:    { label: 'LỖI MÁY',     color: 'var(--red)',   meta: 'Dừng khẩn cấp' },
-      ACKNOWLEDGED: { label: 'ĐANG BẢO TRÌ',color: 'var(--blue)',  meta: 'KTV đang xử lý' },
-      OFFLINE:      { label: 'OFFLINE',     color: 'var(--muted)', meta: 'Mất kết nối' },
+      NORMAL:       { label: 'Bình thường', color: 'var(--green)', meta: 'Đang chạy ổn định' },
+      WARNING:      { label: 'Thiếu liệu',  color: 'var(--amber)', meta: 'Cần tiếp tế phôi' },
+      EMERGENCY:    { label: 'Lỗi máy',     color: 'var(--red)',   meta: 'Dừng khẩn cấp' },
+      ACKNOWLEDGED: { label: 'Đang bảo trì',color: 'var(--blue)',  meta: 'KTV đang xử lý' },
+      OFFLINE:      { label: 'Mất kết nối',     color: 'var(--muted)', meta: 'Mất kết nối' },
     };
 
     const stationsMap = {};
@@ -775,8 +406,8 @@
     let allHistoryList = [];
     let currentExportHistory = [];
 
-    const $grid = document.getElementById('station-grid');
     const $tech = document.getElementById('tech-select');
+    const $grid = document.getElementById('station-grid');
     const $log  = document.getElementById('event-log');
     const $hist = document.getElementById('history-body');
 
@@ -807,24 +438,24 @@
 
         <div class="st-main">
           <div class="st-left">
-            <div class="tower">
+            <div class="tower" aria-hidden="true">
               <div id="lamp-r-${sid}" class="lamp r"></div>
               <div id="lamp-y-${sid}" class="lamp y"></div>
               <div id="lamp-g-${sid}" class="lamp g on"></div>
             </div>
             <div class="st-state-wrap">
-              <div id="st-state-${sid}" class="st-state">BÌNH THƯỜNG</div>
+              <div id="st-state-${sid}" class="st-state" aria-live="polite">Bình thường</div>
               <div id="st-meta-${sid}" class="st-meta">Đang chạy ổn định</div>
               <div id="st-reason-${sid}" class="st-reason"></div>
             </div>
           </div>
-          <div id="st-timer-${sid}" class="st-timer">00:00</div>
+          <div id="st-timer-${sid}" class="st-timer" aria-label="Thời gian dừng máy">00:00</div>
         </div>
 
         <div class="st-actions">
           <div class="btn-group">
-            <button class="btn btn-sim-w" onclick="simulateFault('${key}','WARNING')" title="Giả lập thiếu liệu">⚠️ Thiếu liệu</button>
-            <button class="btn btn-sim-e" onclick="simulateFault('${key}','EMERGENCY')" title="Giả lập lỗi máy">🚨 Lỗi máy</button>
+            <button class="btn btn-sim-w" onclick="simulateFault('${key}','WARNING')" title="Giả lập thiếu liệu">Thiếu liệu</button>
+            <button class="btn btn-sim-e" onclick="simulateFault('${key}','EMERGENCY')" title="Giả lập lỗi máy">Lỗi máy</button>
           </div>
           <div class="btn-group">
             <button id="btn-ack-${sid}" class="btn btn-ack" onclick="quickAck('${key}')" disabled>Tiếp nhận</button>
@@ -855,6 +486,7 @@
       filterStationKey = 'ALL';
       rebuildFilters();
       applyGridFilters();
+      updateCounts();
       refreshKpiAndPareto();
       renderHistory();
     }
@@ -878,7 +510,10 @@
 
     function updateCounts() {
       const c = { EMERGENCY: 0, WARNING: 0, ACKNOWLEDGED: 0, NORMAL: 0, OFFLINE: 0 };
-      Object.values(stationsMap).forEach(s => c[s.status] = (c[s.status] || 0) + 1);
+      const line = document.getElementById('filter-line').value;
+      Object.values(stationsMap)
+        .filter(station => line === 'ALL' || station.lineId === line)
+        .forEach(station => c[station.status] = (c[station.status] || 0) + 1);
       document.getElementById('cnt-emg').textContent  = c.EMERGENCY;
       document.getElementById('cnt-warn').textContent = c.WARNING;
       document.getElementById('cnt-ack').textContent  = c.ACKNOWLEDGED;
@@ -908,8 +543,7 @@
       $st.textContent = ui.label;
       $st.style.color = ui.color;
 
-      document.getElementById('st-meta-' + sid).textContent =
-        st.technician ? ('👷 ' + st.technician) : ui.meta;
+      document.getElementById('st-meta-' + sid).textContent = st.technician || ui.meta;
 
       const $rs = document.getElementById('st-reason-' + sid);
       $rs.textContent = st.lastReason ? ('Gần nhất: ' + st.lastReason) : '';
@@ -947,28 +581,27 @@
     // CHARTS
     let mttrCompareChart, doughnutChart, rcaParetoChart, downtimeChart;
     function initCharts() {
+      Chart.defaults.color = '#a8b9c3';
+      Chart.defaults.font.family = "'Source Sans 3', 'Segoe UI', sans-serif";
       downtimeChart = new Chart(document.getElementById('downtimeChart'), {
         type: 'bar',
-        data: { labels: [], datasets: [{ label: 'Downtime (s)', data: [], backgroundColor: '#38bdf8' }] },
+        data: { labels: [], datasets: [{ label: 'Downtime (s)', data: [], backgroundColor: '#7aaec2' }] },
         options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
       });
-
-      Chart.defaults.color = '#94a3b8';
-      Chart.defaults.font.family = "'JetBrains Mono', Consolas, monospace";
 
       mttrCompareChart = new Chart(document.getElementById('mttrCompareChart'), {
         type: 'bar',
         data: {
           labels: ['ST01', 'ST02', 'ST03'],
           datasets: [
-            { label: 'MTTR (s)', data: [0, 0, 0], backgroundColor: 'rgba(56,189,248,0.7)', yAxisID: 'y' },
-            { label: 'Số sự cố', data: [0, 0, 0], backgroundColor: 'rgba(245,158,11,0.7)', yAxisID: 'y1' }
+            { label: 'MTTR (s)', data: [0, 0, 0], backgroundColor: '#7aaec2', yAxisID: 'y' },
+            { label: 'Số sự cố', data: [0, 0, 0], backgroundColor: '#c59a61', yAxisID: 'y1' }
           ]
         },
         options: {
           responsive: true, maintainAspectRatio: false,
           scales: {
-            y:  { beginAtZero: true, position: 'left',  grid: { color: 'rgba(255,255,255,0.05)' } },
+            y:  { beginAtZero: true, position: 'left',  grid: { color: '#344954' } },
             y1: { beginAtZero: true, position: 'right', grid: { drawOnChartArea: false }, ticks: { stepSize: 1 } }
           }
         }
@@ -978,20 +611,20 @@
         type: 'doughnut',
         data: {
           labels: ['Lỗi máy', 'Thiếu liệu'],
-          datasets: [{ data: [0, 0], backgroundColor: ['#ef4444', '#f59e0b'], borderColor: '#111827', borderWidth: 2 }]
+          datasets: [{ data: [0, 0], backgroundColor: ['#d38483', '#c59a61'], borderColor: '#1b2831', borderWidth: 2 }]
         },
         options: { responsive: true, maintainAspectRatio: false, cutout: '68%', plugins: { legend: { position: 'bottom' } } }
       });
 
       rcaParetoChart = new Chart(document.getElementById('rcaParetoChart'), {
         type: 'bar',
-        data: { labels: ['—'], datasets: [{ data: [0], backgroundColor: ['#f59e0b'] }] },
+        data: { labels: ['—'], datasets: [{ data: [0], backgroundColor: ['#c59a61'] }] },
         options: {
           indexAxis: 'y', responsive: true, maintainAspectRatio: false,
           plugins: { legend: { display: false } },
           scales: {
-            x: { beginAtZero: true, ticks: { stepSize: 1 }, grid: { color: 'rgba(255,255,255,0.05)' } },
-            y: { grid: { display: false }, ticks: { color: '#e2e8f0', font: { size: 11 } } }
+            x: { beginAtZero: true, ticks: { stepSize: 1 }, grid: { color: '#344954' } },
+            y: { grid: { display: false }, ticks: { color: '#a8b9c3', font: { size: 11 } } }
           }
         }
       });
